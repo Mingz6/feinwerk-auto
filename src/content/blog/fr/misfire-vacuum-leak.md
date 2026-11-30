@@ -1,4 +1,4 @@
-Une BMW 328i 2014 est arrivée un mardi, témoin moteur allumé et moteur qui tremble au ralenti. Le propriétaire était déjà passé deux fois dans un autre garage. La première visite avait remplacé une bobine d'allumage. La deuxième, les trois autres. Chaque fois, le tremblement revenait en moins d'une semaine.
+Une BMW 328i 2014 est arrivée un mardi, témoin moteur allumé et moteur qui tremble au ralenti. Le propriétaire était déjà passé deux fois dans un autre garage. À la première visite, on avait remplacé une bobine d'allumage. À la deuxième, les trois autres. Chaque fois, le tremblement revenait en moins d'une semaine.
 
 Voici comment on a trouvé la vraie cause, et pourquoi ça nous a pris moins de deux heures.
 
@@ -22,7 +22,7 @@ On a bouché l'admission et on y a envoyé de la fumée à basse pression avec u
 
 Un tuyau, environ une demi-heure de main-d'œuvre, puis on a effacé les adaptations de carburant et roulé vingt minutes avec la voiture. Les corrections au ralenti sont redescendues à environ ±3 %, et les ratés ont cessé. Avant de poser la pièce, on a envoyé au propriétaire une photo de la fissure à côté du tuyau neuf, comme pour chaque ligne d'un bon de travail.
 
-Les quatre bobines n'étaient pas tout à fait de l'argent perdu : elles arrivaient en fin de vie. Mais ce n'était pas le problème.
+Les quatre bobines n'étaient pas tout à fait de l'argent perdu : elles arrivaient en fin de vie. Mais le problème ne venait pas d'elles.
 
 ## À retenir
 

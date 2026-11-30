@@ -22,7 +22,7 @@ Le marquage M+S est légal, mais ce n'est pas un test sur la neige. La plupart d
 ## Une routine sensée
 
 1. **Réservez la pose à la fin de septembre.** Octobre se remplit vite.
-2. **Mesurez la bande de roulement.** Une jauge à pièce de monnaie suffit; on mesure chaque pneu au changement et on l'inscrit sur le bon de travail.
+2. **Mesurez la bande de roulement.** Une pièce de monnaie suffit comme jauge; on mesure chaque pneu au changement et on inscrit la mesure sur le bon de travail.
 3. **Vérifiez la pression après le premier matin froid.** La pression baisse d'environ 1 psi par tranche de 5 à 6 °C.
 4. **Entreposez l'autre jeu** propre, au sec, à l'abri du soleil, empilé à plat ou suspendu s'il est monté sur jantes.
 5. **Faites le changement inverse en avril ou en mai**, une fois que les nuits restent au-dessus d'environ 7 °C, sauf si vous allez encore en montagne avant le 30 avril.
@@ -30,7 +30,7 @@ Le marquage M+S est légal, mais ce n'est pas un test sur la neige. La plupart d
 ## Réponses rapides
 
 - *Faut-il quatre pneus d'hiver?* Oui. Deux sur un seul essieu rendent la voiture imprévisible.
-- *Et les pneus toutes saisons, différents des quatre saisons?* Plusieurs portent le symbole de la montagne et du flocon de neige et sont acceptés. C'est un bon choix si vous préférez ne pas changer de pneus deux fois par année.
+- *Et les pneus toutes saisons (à ne pas confondre avec les quatre saisons)?* Plusieurs portent le symbole de la montagne et du flocon de neige et sont acceptés. C'est un bon choix si vous préférez ne pas changer de pneus deux fois par année.
 - *Quelle est l'amende?* Elle dépend de l'infraction et peut changer. La police peut aussi vous faire rebrousser chemin au panneau.
 
 *Règles en vigueur pour la saison 2026. Consultez la page du gouvernement de la C.-B. sur les pneus d'hiver ou DriveBC avant de partir. Rédigé pour un concept de design.*
