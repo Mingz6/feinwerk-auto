@@ -21,7 +21,7 @@ Le plus petit des deux :
 Tout le Service A, plus :
 
 - Remplacement du filtre à air de l'habitacle
-- Remplacement du liquide de frein, s'il est dû selon le temps (habituellement aux deux ans)
+- Remplacement du liquide de frein, si son échéance est arrivée (habituellement aux deux ans)
 - Une inspection plus large : pièces de direction et de suspension, échappement, courroies, dessous de caisse, phares et feux
 
 ## Ce que vous pouvez sauter, et ce que vous ne pouvez pas
