@@ -59,7 +59,7 @@ These come from the `/website` skill, so every demo site Ming builds gets the sa
 - **Why four dictionaries and no converter for Chinese**: HYK generated Simplified from Traditional with OpenCC because both were standard written Chinese. Cantonese and Mandarin differ in words and grammar, not just characters, so each gets its own source.
 - **Tests** fail the build if any key is missing in any language, if `{placeholders}` differ between languages, if a page or blog post lacks one of its four versions, or if a hard-coded English string shows up in a component.
 - **Fonts**: Archivo and Inter load the `latin` and `latin-ext` subsets (French needs œ, which is in Latin Extended-A); Chinese text uses the system stacks above, set per `:lang()`.
-- **Native check**: Ming proofreads 简体中文; the French and Cantonese text needs a native speaker's pass before the demo is shown to anyone (Open below).
+- **Native check**: Ming proofreads 简体中文; the French and Cantonese text needs a native speaker's pass before the demo is used beyond a portfolio (Open below). For the portfolio, an AI read with a second checking pass stood in on 30 Nov 2026 (docs/decisions.md, After launch).
 
 ## Themes and colour
 
@@ -231,7 +231,7 @@ Total: about 51-68 hours.
 
 ## Open
 
-- Native-speaker check of the French and Cantonese text before the demo is shown to anyone.
+- Native-speaker check of the French and Cantonese text if the demo is used beyond a portfolio; an AI read stands in for now.
 - A trademark search on "Feinwerk" (Canadian Intellectual Property Office database) if the demo is ever used beyond a portfolio.
 
 ## Sources

@@ -14,7 +14,7 @@ demoUrl: https://mingz6.github.io/feinwerk-auto/
 repoUrl: https://github.com/Mingz6/feinwerk-auto
 ---
 
-In November 2026 I looked at six European car specialists around Vancouver. One had real online booking and Call and Book buttons that stay on screen on a phone. The rest relied on the phone, a mailto link or a request form. So I built the site I'd want as a customer: book in under a minute on a phone, honest proof of the work, and a page per make that answers real questions about its engines. Feinwerk Auto is fictional: the name, the 555 phone number, the address, the reviews and the prices are all made up and labelled as samples on the page.
+In November 2026 I looked at six European car specialists around Vancouver. One had real online booking and Call and Book buttons that stay on screen on a phone. The rest relied on the phone, a mailto link or a request form. So I planned the site I'd want as a customer: book in under a minute on a phone, honest proof of the work, and a page per make that answers real questions about its engines. I wrote the plan and the quality bar, then ran the build through AI coding agents on my Mac Mini, 12 runs in a chain, and every change had to pass CI before it merged: 778 unit tests, 104 end-to-end tests, screenshot diffs, accessibility scans and Lighthouse. Feinwerk Auto is fictional: the name, the 555 phone number, the address, the reviews and the prices are all made up and labelled as samples on the page.
 
 ![Home on a desktop, dark theme](screenshots/home-desktop-dark-en.jpg)
 
@@ -53,12 +53,12 @@ Every push runs the same checks: type check, 778 unit, build-output and docs tes
 
 LCP is Largest Contentful Paint, median of 3 runs on 19 Nov 2026. The largest page ships 5.4 KB of JavaScript, gzipped. axe reports zero violations on all 48 combinations and on every other page type, in both themes. SEO scores 63 on purpose: every page is `noindex`, so a fictional shop never shows up in search.
 
-Still to do before I show it to anyone: a pass on a real iPhone (iOS 16 or 17) and Android, VoiceOver on the Cantonese page, a native speaker's read of the French and Cantonese, and my own photos in place of the line drawings.
+The language and phone checks were done by AI, not people. One agent read the French, 廣東話 and 简体中文 against the English and listed what sounded wrong; a second pass accepted, changed or threw out each suggestion, and 119 changes went in. A script then walked an emulated iPhone 15 and Pixel 7 through every language in both themes. Still open: a native speaker's read, a real phone with VoiceOver, and photos in place of the line drawings.
 
 ## Tech Stack
 
 - Astro 7 (static output), TypeScript strict, no client framework
-- Plain CSS: OKLCH tokens in a `@layer`, container queries, `:has()`, `<dialog>`
+- Plain CSS: OKLCH tokens in a `@layer`, `:has()`, `<dialog>`
 - Self-hosted Archivo, Inter and IBM Plex Mono; system fonts for Chinese
 - `node --test`, Playwright, axe, Lighthouse CI, html-validate
 - GitHub Actions and GitHub Pages
