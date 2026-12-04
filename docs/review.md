@@ -40,7 +40,7 @@ Every Must item is fixed. Five Should items are fixed, two are left with a reaso
 
 | # | What | Breaks | File | Evidence |
 |---|---|---|---|---|
-| M1 | The public case study says "my character class" and "after I review the diff". Phase 5's own report says the text claims nothing about who typed the code; these two lines do. Reword both neutrally ("the character class", "after the diff is reviewed") until Ming decides. | PLAN.md:210 (case study), PR #8 pre-review "fix" | `docs/case-study.md:43`, `:45` | <https://github.com/Mingz6/feinwerk-auto/pull/8> |
+| M1 | The public case study says "my character class" and "after I review the diff". Reword both ("the character class", "after the diff is reviewed") until Ming settles the case study's voice. | PLAN.md:210 (case study), PR #8 pre-review "fix" | `docs/case-study.md:43`, `:45` | <https://github.com/Mingz6/feinwerk-auto/pull/8> |
 | M2 | "Sample reviews" link on the home proof band is 142 × 20 px on a phone, in all 4 languages. | PLAN.md:40 (tap targets at least 44 px) | `src/views/Home.astro` (`.proof-side` link), `src/styles/global.css` | probe: `proof-side>a 142x20 block`; `docs/review-shots/home-zh-hk-dark-4.jpg` (示例評價) |
 | M3 | The 404 page scrolls sideways by 9 px at 320 px wide. Every other page reflows. | PLAN.md:43 (WCAG 2.2 AA, 1.4.10 Reflow) | `src/pages/404.astro`, `.lost-search` in `src/styles/global.css` | probe: `overflow320 1 ['404.html:9']`, 0 of 73 at 390 |
 | M4 | 廣東話 post: 「好多時係有冇計量嘅空氣入咗引擎」 reads as "whether or not"; the sentence stops making sense. Write 「有未經計量嘅空氣入咗引擎」. | PLAN.md:56 (written Cantonese), :62 | `src/content/blog/zh-hk/misfire-vacuum-leak.md:30` | the line itself |

@@ -3,7 +3,7 @@ title: "Feinwerk Auto: website demo plan"
 date: 2026-11-18
 status: plan
 type: demo (fictional business)
-baseline: "/website skill (brain copilot/skills/website); reference build ~/code/playground/hyk-restaurant"
+baseline: "Ming's website baseline checklist; reference build ~/code/playground/hyk-restaurant"
 ---
 
 # Feinwerk Auto: website demo plan
@@ -33,7 +33,7 @@ Every item here is a requirement, checked before anything is pushed to a public 
 
 ## Baseline requirements
 
-These come from the `/website` skill, so every demo site Ming builds gets the same baseline. This plan adds the auto-shop specifics on top.
+These come from Ming's website baseline checklist, so every demo site he builds gets the same baseline. This plan adds the auto-shop specifics on top.
 
 | Area | Requirement |
 |---|---|
@@ -59,7 +59,7 @@ These come from the `/website` skill, so every demo site Ming builds gets the sa
 - **Why four dictionaries and no converter for Chinese**: HYK generated Simplified from Traditional with OpenCC because both were standard written Chinese. Cantonese and Mandarin differ in words and grammar, not just characters, so each gets its own source.
 - **Tests** fail the build if any key is missing in any language, if `{placeholders}` differ between languages, if a page or blog post lacks one of its four versions, or if a hard-coded English string shows up in a component.
 - **Fonts**: Archivo and Inter load the `latin` and `latin-ext` subsets (French needs œ, which is in Latin Extended-A); Chinese text uses the system stacks above, set per `:lang()`.
-- **Native check**: Ming proofreads 简体中文; the French and Cantonese text needs a native speaker's pass before the demo is used beyond a portfolio (Open below). For the portfolio, an AI read with a second checking pass stood in on 30 Nov 2026 (docs/decisions.md, After launch).
+- **Native check**: Ming proofreads 简体中文; the French and Cantonese text needs a native speaker's pass before the demo is used beyond a portfolio (Open below). For the portfolio, Ming ran an AI-assisted read with a second checking pass as a stand-in on 30 Nov 2026 (docs/decisions.md, After launch).
 
 ## Themes and colour
 
@@ -207,7 +207,7 @@ Every item is an automated gate in CI unless marked manual.
 | 2. All pages (English) | 14-18 h | The 19 pages above, booking flow with the `demo` provider, 3 posts, 404 |
 | 3. Four languages | 10-14 h | French, 简体中文 and Cantonese dictionaries and posts; completeness tests green; French-length fixes |
 | 4. Hardening | 6-8 h | 48-combination screenshot and axe sets green; Lighthouse 100s; print; share cards; no-JavaScript run; the real-device pass |
-| 5. Ship and show | 3-4 h | README with a "not a real business" notice, screenshots, Lighthouse numbers; case study for mingz.dev through `/showcase` |
+| 5. Ship and show | 3-4 h | README with a "not a real business" notice, screenshots, Lighthouse numbers; case study for mingz.dev |
 
 Total: about 51-68 hours.
 
@@ -231,7 +231,7 @@ Total: about 51-68 hours.
 
 ## Open
 
-- Native-speaker check of the French and Cantonese text if the demo is used beyond a portfolio; an AI read stands in for now.
+- Native-speaker check of the French and Cantonese text if the demo is used beyond a portfolio; Ming's AI-assisted read stands in for now.
 - A trademark search on "Feinwerk" (Canadian Intellectual Property Office database) if the demo is ever used beyond a portfolio.
 
 ## Sources
