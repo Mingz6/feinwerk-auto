@@ -1,6 +1,6 @@
 ---
 import type { Locale } from "../lib/lang";
-import { htmlLang, useI18n } from "../i18n";
+import { htmlLang, range, useI18n } from "../i18n";
 import { routeUrl, site } from "../lib/site";
 import { formatTime, weekdayName } from "../lib/hours";
 import Art from "./Art.astro";
@@ -43,7 +43,7 @@ const week = [1, 2, 3, 4, 5, 6, 0].map((w) => ({ w, ...site.hours[w] }));
                     {weekdayName(d.w, lang)}
                     <span class="today-tag" hidden>{t("visit.today")}</span>
                   </th>
-                  <td class="mono">{d.open && d.close ? `${formatTime(d.open, lang)} – ${formatTime(d.close, lang)}` : t("visit.closed")}</td>
+                  <td class="mono">{d.open && d.close ? range(formatTime(d.open, lang), formatTime(d.close, lang)) : t("visit.closed")}</td>
                 </tr>
               ))
             }

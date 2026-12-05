@@ -403,3 +403,27 @@ test("share and icons: every page has the SVG favicon, the 180x180 touch icon an
     assert.match(html, /<meta name="twitter:card" content="summary_large_image">/, file);
   }
 });
+
+// A phone may wrap at an ordinary space. Before "·" or "–" that space must be a no-break one, so the line
+// ends "Mercedes-Benz ·" or "8:00 a.m. –" and the next one never starts with the separator.
+const breaksBefore = (s: string, sep: string) => new RegExp(`[^\\S\\u00a0]${sep}`).test(s);
+const nbsp = (s: string) => decode(s.replace(/&nbsp;|&#160;|&#xa0;/gi, " "));
+const inner = (html: string, open: RegExp) => [...html.matchAll(open)].map((m) => nbsp(m[1].replace(/<[^>]*>/g, "")));
+
+test("make names, specs, hours and price ranges never start a phone line with · or –", () => {
+  const bad: string[] = [];
+  for (const file of pages) {
+    const html = readFileSync(file, "utf8");
+    const name = relative(DIST, file);
+    const labels = [
+      ...inner(html, /<label class="choice">[\s\S]*?<span>([\s\S]*?)<\/span>/g),
+      ...inner(html, /<span class="tile-title">([\s\S]*?)<\/span>/g),
+      ...inner(html, /<p class="svc-spec mono">([\s\S]*?)<\/p>/g),
+    ];
+    for (const s of labels) if (breaksBefore(s, "·")) bad.push(`${name}: ${s}`);
+    const body = nbsp(html.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "").replace(/<[^>]*>/g, ""));
+    // A range: a dash between two times or prices ("8 h – 18 h", "$500 – $800", "上午8:00 – 下午6:00").
+    for (const m of body.matchAll(/\S{1,12}[^\S ]+–\s*[$\d上下][^\s<]{0,8}/g)) bad.push(`${name}: ${m[0]}`);
+  }
+  assert.deepEqual([...new Set(bad)].slice(0, 12), [], `${bad.length} separators can start a line`);
+});

@@ -1,7 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
 import type { Locale } from "../lib/lang";
-import { htmlLang, useI18n } from "../i18n";
+import { htmlLang, range, useI18n } from "../i18n";
 import type { Key } from "../i18n/en";
 import { nb, routeUrl, site, tel } from "../lib/site";
 import { bookQuery, type BookParams } from "../lib/book";
@@ -20,7 +20,7 @@ const page = SERVICE_PAGES[slug];
 const k = (s: string) => `${page.key}.${s}` as Key;
 const money = new Intl.NumberFormat(lang, { style: "currency", currency: "CAD", currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 });
 const num = new Intl.NumberFormat(lang);
-const range = ([lo, hi]: [number, number]) => `${money.format(lo)} – ${money.format(hi)}`;
+const priceRange = ([lo, hi]: [number, number]) => range(money.format(lo), money.format(hi));
 const bookHref = (p: BookParams) => `${routeUrl(locale, "book")}${bookQuery(p)}`;
 const name = (b: Block) => b.name ?? t((b.nameKey ?? k(`${b.id}.name`)) as Key);
 const pageBook: BookParams = { make: page.make, service: page.service ?? "diagnosis" };
@@ -131,7 +131,7 @@ const others = SERVICE_NAV.filter((n) => n.slug !== slug);
                   </li>
                 ))}
               </ul>
-              <p class="svc-verdict">{t("ppi.report.verdict", { price: range(sampleReport.fixPrice) })}</p>
+              <p class="svc-verdict">{t("ppi.report.verdict", { price: priceRange(sampleReport.fixPrice) })}</p>
             </article>
           </div>
         </section>
@@ -187,7 +187,7 @@ const others = SERVICE_NAV.filter((n) => n.slug !== slug);
                   <p class="svc-price" data-sample-price>
                     <span class="svc-label">{t("svc.range")}</span>
                     <span class="svc-job">{t(k(`${b.id}.job`))}</span>
-                    <span class="svc-amount mono">{range(b.samplePrice)}</span>
+                    <span class="svc-amount mono">{priceRange(b.samplePrice)}</span>
                     <span class="tag">{t("sample")}</span>
                   </p>
                   <a class="btn btn-primary" href={bookHref(p)} data-book data-book-make={p.make} data-book-service={p.service} data-book-model={p.model}>
