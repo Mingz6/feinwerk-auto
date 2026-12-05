@@ -34,6 +34,10 @@ const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : [join(dir, f)]));
 const decode = (s: string) =>
   s.replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+const srcsetUrls = (html: string) => [...html.matchAll(/\ssrcset="([^"]*)"/g)].flatMap((m) => m[1].split(",").map((c) => c.trim().split(/\s+/)[0]));
+const cssUrls = (code: string) => [...code.matchAll(/url\(\s*["']?([^"')]*)/g)].map((m) => m[1]);
+// A North American number in any common format, with plain or no-break spaces and hyphens.
+const PHONE = /(?<!\d)(?:\+?1[\s.\-\u2011]?)?\(?\d{3}\)?[\s.\-\u2011]\d{3}[\s.\-\u2011]\d{4}(?!\d)/g;
 
 assert.ok(existsSync(DIST), "dist/ is missing: run `npm run build` first");
 const pages = walk(DIST).filter((f) => f.endsWith(".html"));
@@ -77,12 +81,14 @@ for (const file of pages) {
   });
 
   test(`${name}: every root-relative URL is under ${BASE}`, () => {
-    const urls = [...html.matchAll(/\b(?:href|src|action|content)="(\/[^"]*)"/g)].map((m) => m[1]);
+    const attrs = [...html.matchAll(/\b(?:href|src|action|formaction|poster|content)="([^"]*)"/g)].map((m) => m[1]);
+    const urls = [...attrs, ...srcsetUrls(html), ...cssUrls(html)].filter((u) => u.startsWith("/"));
     assert.deepEqual(urls.filter((u) => !u.startsWith(BASE)), []);
   });
 
   test(`${name}: sample phone and address only`, () => {
-    for (const tel of html.matchAll(/href="tel:([^"]+)"/g)) assert.equal(tel[1], "+16045550148");
+    for (const tel of html.matchAll(/href="(?:tel|sms):([^"]+)"/g)) assert.equal(tel[1], "+16045550148");
+    for (const n of decode(html).matchAll(PHONE)) assert.equal(n[0].replace(/\D/g, "").slice(-10), "6045550148", n[0]);
     assert.ok(html.includes("88 Sample Way"));
   });
 }
@@ -145,9 +151,20 @@ test("no maker logo: only the favicon, touch icon and share cards are image file
       assert.match(svg[0], /^<svg\b[^>]*aria-hidden="true"/, `${file}: an <svg> that isn't decorative`);
       assert.doesNotMatch(svg[0], /<(image|use|foreignObject)\b/, `${file}: <svg> with an image`);
       // Drawings may number callouts or mark parking ("1", "P"); a word inside an <svg> could be a wordmark.
-      for (const tx of svg[0].matchAll(/<text\b[^>]*>([^<]*)<\/text>/g)) assert.match(tx[1], /^\s*[0-9A-Z]{1,2}\s*$/, `${file}: <text>${tx[1]}</text>`);
+      // The words inside a <tspan> or <textPath> count too.
+      for (const tx of svg[0].matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g)) assert.match(tx[1].replace(/<[^>]*>/g, ""), /^\s*[0-9A-Z]{1,2}\s*$/, `${file}: <text>${tx[1]}</text>`);
       assert.doesNotMatch(svg[0].match(/^<svg\b[^>]*>/)![0], maker, `${file}: ${svg[0].slice(0, 80)}`);
     }
+  }
+});
+
+// An image from elsewhere would dodge the file allowlist above; nothing else on the site loads from another host either.
+test("no page or stylesheet loads an image, script, font or style from another site", () => {
+  for (const file of walk(DIST).filter((f) => /\.(html|css)$/.test(f))) {
+    const code = readFileSync(file, "utf8");
+    const links = [...code.matchAll(/<link\b[^>]*\brel="(?:stylesheet|preload|modulepreload|icon|apple-touch-icon|manifest)"[^>]*>/g)].map((m) => attr(m[0], "href") ?? "");
+    const loads = [...[...code.matchAll(/\s(?:src|poster)="([^"]*)"/g)].map((m) => m[1]), ...srcsetUrls(code), ...cssUrls(code), ...links];
+    assert.deepEqual(loads.filter((u) => /^(https?:)?\/\//i.test(u)), [], relative(DIST, file));
   }
 });
 
@@ -171,7 +188,7 @@ const moduleFiles = (src: string, seen = new Set<string>()): Set<string> => {
   if (seen.has(file)) return seen;
   seen.add(file);
   const code = readFileSync(file, "utf8");
-  for (const m of code.matchAll(/(?:from|import)\s*["'](\.{1,2}\/[^"']+\.js)["']/g)) moduleFiles(join(BASE, relative(DIST, join(file, "..", m[1]))), seen);
+  for (const m of code.matchAll(/(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+\.js)["']/g)) moduleFiles(join(BASE, relative(DIST, join(file, "..", m[1]))), seen);
   return seen;
 };
 const pageJs = (html: string) => {
