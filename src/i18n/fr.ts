@@ -10,6 +10,7 @@ export const fr = {
   "nav.book": "Réserver",
   "nav.call": "Appeler",
   "lang.label": "Langue",
+  "label.sep": "\u00a0: ",
   "theme.label": "Thème",
   "theme.auto": "Auto",
   "theme.light": "Clair",

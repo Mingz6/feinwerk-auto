@@ -10,6 +10,7 @@ export const zhHans = {
   "nav.book": "预约",
   "nav.call": "致电",
   "lang.label": "语言",
+  "label.sep": "：",
   "theme.label": "主题",
   "theme.auto": "自动",
   "theme.light": "浅色",

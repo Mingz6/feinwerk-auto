@@ -192,7 +192,7 @@ const others = SERVICE_NAV.filter((n) => n.slug !== slug);
                   </p>
                   <a class="btn btn-primary" href={bookHref(p)} data-book data-book-make={p.make} data-book-service={p.service} data-book-model={p.model}>
                     {t("svc.book")}
-                    <span class="vh">{`: ${name(b)}`}</span>
+                    <span class="vh">{`${t("label.sep")}${name(b)}`}</span>
                   </a>
                 </li>
               );

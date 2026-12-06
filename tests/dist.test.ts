@@ -51,14 +51,17 @@ for (const file of pages) {
   const lang = html.match(/<html[^>]*\blang="([^"]+)"/)?.[1] ?? "";
 
   test(`${name}: noindex, nofollow`, () => {
-    assert.match(html, /<meta name="robots" content="noindex,\s*nofollow">/);
+    // Crawlers look for it in <head>; a copy in a comment or in <body> doesn't count.
+    const head = html.match(/<head>([\s\S]*?)<\/head>/)?.[1].replace(/<!--[\s\S]*?-->/g, "") ?? "";
+    assert.match(head, /<meta name="robots" content="noindex,\s*nofollow">/);
   });
 
   test(`${name}: Design concept aside before the header`, () => {
     const aside = html.match(/<aside\b[^>]*\bdata-concept\b[^>]*>([\s\S]*?)<\/aside>/);
     assert.ok(aside, "no concept <aside>");
     assert.ok(decode(aside[1]).includes(strips[lang]), `strip text for ${lang}`);
-    assert.ok(html.indexOf("data-concept") < html.indexOf("<header"), "the strip comes first");
+    // The element's own position: a [data-concept] rule in an inlined <style> would come first too.
+    assert.ok(aside.index! < html.indexOf("<header"), "the strip comes first");
   });
 
   test(`${name}: footer disclaimer in the page language`, () => {
@@ -125,6 +128,19 @@ for (const file of pages.filter((f) => SERVICE_SLUGS.some((s) => relative(DIST, 
     });
   });
 
+  // The fleet page has no blocks, so the block test above checks nothing there.
+  test(`${name}: every Book link on the page carries a known service`, () => {
+    const links = [...html.matchAll(/<a\b(?=[^>]*\sdata-book[\s>])[^>]*>/g)].map((m) => m[0]);
+    assert.ok(links.length > 0, "no Book link");
+    for (const a of links) {
+      const href = decode(attr(a, "href") ?? "");
+      assert.ok(href.startsWith(`${BASE}${name.match(/^(fr|zh-hans|zh-hk)\//)?.[0] ?? ""}book/?`), href);
+      const service = new URLSearchParams(href.split("?")[1]).get("service");
+      assert.ok(SERVICES.includes(service ?? ""), `service in ${href}`);
+      assert.equal(attr(a, "data-book-service"), service, href);
+    }
+  });
+
   test(`${name}: every price is labelled Sample`, () => {
     const prices = [...html.matchAll(/<p\b[^>]*\bdata-sample-price\b[^>]*>([\s\S]*?)<\/p>/g)];
     if (slug !== "fleet") assert.ok(prices.length > 0, "no prices");
@@ -132,8 +148,21 @@ for (const file of pages.filter((f) => SERVICE_SLUGS.some((s) => relative(DIST, 
   });
 }
 
+/** PNG, JPEG, GIF, WebP, BMP, ICO, TIFF, JPEG XL, AVIF or HEIC, from the file's first bytes. */
+const isImage = (file: string) => {
+  const head = readFileSync(file).toString("latin1", 0, 16);
+  return (
+    /^(\x89PNG|\xff\xd8\xff|GIF8|BM|\x00\x00\x01\x00|II\*\x00|MM\x00\*|\xff\x0a|\x00\x00\x00\x0cJXL )/.test(head) ||
+    (head.startsWith("RIFF") && head.slice(8, 12) === "WEBP") ||
+    /^[\s\S]{4}ftyp(avi[fs]|hei[cxms]|hev[cx]|mif1|msf1)/.test(head)
+  );
+};
+
 test("no maker logo: only the favicon, touch icon and share cards are image files, and inline drawings carry no words or images", () => {
-  const images = walk(DIST).map((f) => relative(DIST, f).replaceAll("\\", "/")).filter((f) => /\.(svg|png|jpe?g|webp|avif|gif|ico)$/i.test(f));
+  // By extension and by content: a phone photo saved as .heic, .jfif or with no extension still shows in an <img>.
+  const images = walk(DIST)
+    .filter((f) => /\.(svgz?|a?png|jpe?g|jfif|pjpeg|webp|avif|gif|ico|bmp|tiff?|heic|heif|jxl)$/i.test(f) || isImage(f))
+    .map((f) => relative(DIST, f).replaceAll("\\", "/"));
   // A new image (Ming's photos) gets added here only after a look that badges and plates are blurred.
   // The share cards and touch icon are drawn by scripts/share-cards.mjs: type and line art only.
   assert.deepEqual(images.sort(), ["apple-touch-icon.png", "favicon.svg", "og/en.png", "og/fr.png", "og/zh-hans.png", "og/zh-hk.png"]);
@@ -154,11 +183,30 @@ test("no maker logo: only the favicon, touch icon and share cards are image file
 test("no 'authorized' or 'dealer' wording on any page, in any language", () => {
   const words = /\b(authori[sz]ed|authori[sz]ation|dealers?|dealerships?|franchised?)\b|concessionnaire|agréé|autoris|(?<![A-Za-z0-9])4S(?![A-Za-z0-9])|经销|經銷|授权|授權|特约|特約|代理/i;
   for (const file of pages) {
-    const html = readFileSync(file, "utf8").replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "");
+    const raw = readFileSync(file, "utf8");
+    const html = raw.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "");
     const visible = decode(html.replace(/<[^>]*>/g, " "));
     const attrs = [...html.matchAll(/\s(?:content|alt|title|aria-label)="([^"]*)"/g)].map((m) => decode(m[1])).join(" ");
-    const hit = `${visible} ${attrs}`.match(words);
+    // The page script puts the strings of its JSON blocks on screen (status chip, theme menu).
+    const json = [...raw.matchAll(/<script\b[^>]*application\/json[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join(" ");
+    // A numeric entity or a soft hyphen splits the word in the source, not on screen.
+    const all = `${visible} ${attrs} ${json}`
+      .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+      .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
+      .replace(/&shy;|[\u00ad\u200b-\u200d\u2060\ufeff]/g, "");
+    const hit = all.match(words);
     assert.equal(hit, null, `${relative(DIST, file)}: "${hit?.[0]}"`);
+  }
+});
+
+test("no page, stylesheet or script embeds an image as a data: URL", () => {
+  for (const file of walk(DIST).filter((f) => /\.(html|css|js)$/.test(f))) assert.doesNotMatch(readFileSync(file, "utf8"), /data:image\//i, relative(DIST, file));
+});
+
+test("no email address on any page but a reserved example domain: the demo has no mailbox", () => {
+  for (const file of pages) {
+    const emails = [...decode(readFileSync(file, "utf8")).matchAll(/[\w.+-]+@([a-z][\w-]*(?:\.[\w-]+)+)/gi)]; // a letter first, so "shop@2x.png" is no address
+    assert.deepEqual(emails.filter((m) => !/(^|\.)(example(\.(com|org|net))?|test|invalid)$/i.test(m[1])).map((m) => m[0]), [], relative(DIST, file));
   }
 });
 
@@ -352,6 +400,24 @@ test("the 3 廣東話 posts are written Cantonese in Traditional characters, wit
   for (const s of ["misfire-vacuum-leak", "mercedes-service-a-b", "bc-winter-tires"]) {
     assert.match(page(s), /<html lang="zh-HK"/, s);
     assert.match(text(page(s)), /大約 2 分鐘睇完/, s);
+  }
+});
+
+// The posts' rules above, on every French and Chinese page, screen-reader text included (docs/decisions.md, French spacing).
+test("French and Chinese punctuation on every page, hidden labels included", () => {
+  const strip = (html: string) => decode(html.replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>/g, "").replace(/<[^>]*>/g, ""));
+  const near = (t: string, re: RegExp) => {
+    const m = re.exec(t);
+    return m && t.slice(Math.max(0, m.index - 24), m.index + 8);
+  };
+  for (const file of pages) {
+    const name = relative(DIST, file).replaceAll("\\", "/");
+    const t = strip(readFileSync(file, "utf8"));
+    if (name.startsWith("fr/")) {
+      assert.equal(near(t, /[ \t\r\n][:%»]|«[ \t\r\n]/), null, `${name}: a breakable space in French typography`);
+      assert.equal(near(t, /[^\s\u00a0\u202f]:(?!\/\/|\d)/), null, `${name}: a colon with no no-break space before it`);
+    }
+    if (name.startsWith("zh-")) assert.equal(near(t, /\p{Script=Han}[,.:;?!()]|[,:;?!(]\p{Script=Han}/u), null, `${name}: half-width punctuation next to Chinese`);
   }
 });
 

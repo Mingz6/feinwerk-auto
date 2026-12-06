@@ -26,12 +26,14 @@ for (const page of pages) {
   const html = readFileSync(page, "utf8");
   const refs = [...html.matchAll(/\s(?:href|src)="([^"]+)"/g)].map((m) => m[1]);
   for (const m of html.matchAll(/<meta property="og:url" content="([^"]+)"/g)) refs.push(m[1]);
+  for (const m of html.matchAll(/<meta http-equiv="refresh" content="\d+\s*;\s*url=([^"]+)"/gi)) refs.push(m[1]);
   for (let ref of refs) {
     if (/^(mailto|tel|sms|data|javascript):/.test(ref)) continue;
     if (ref.startsWith(SITE)) ref = ref.slice(SITE.length);
     else if (/^[a-z]+:\/\//i.test(ref)) continue; // external
     checked++;
-    const [pathAndQuery, hash] = ref.split("#");
+    const [pathAndQuery, ...fragment] = ref.split("#");
+    const hash = fragment.join("#"); // a browser keeps a second # in the fragment
     const path = pathAndQuery.split("?")[0];
     let target = page;
     if (path) {
