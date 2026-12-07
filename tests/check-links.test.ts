@@ -1,0 +1,95 @@
+// scripts/check-links.mjs against small made-up sites: what it must catch, and what it must let through.
+import { after, test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+const SCRIPT = join(import.meta.dirname, "..", "scripts", "check-links.mjs");
+const ROOT = mkdtempSync(join(tmpdir(), "feinwerk-links-"));
+after(() => rmSync(ROOT, { recursive: true, force: true }));
+
+let n = 0;
+/** Write the files (paths from the project root) and run the link check there. */
+const check = (files: Record<string, string>) => {
+  const root = join(ROOT, String(n++));
+  mkdirSync(root);
+  for (const [path, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), body);
+  }
+  const r = spawnSync(process.execPath, [SCRIPT], { cwd: root, encoding: "utf8" });
+  return { status: r.status, out: r.stdout + r.stderr };
+};
+/** A two-page site: the home page holds `body`; /book/ has an element with id "x". */
+const site = (body: string, extra: Record<string, string> = {}) =>
+  check({ "dist/index.html": body, "dist/book/index.html": '<p id="x">Book</p>', ...extra });
+
+test("a link to a page and an id that exist passes; a missing page fails", () => {
+  assert.equal(site('<a href="/feinwerk-auto/book/#x">b</a>').status, 0);
+  const r = site('<a href="/feinwerk-auto/nope/">b</a>');
+  assert.equal(r.status, 1);
+  assert.match(r.out, /index\.html: \/feinwerk-auto\/nope\/ does not resolve/);
+});
+
+test("a ../ that climbs out of dist fails, encoded or not, even when the file is there", () => {
+  for (const href of ["/feinwerk-auto/../secret.html", "/feinwerk-auto/%2e%2e/secret.html", "/feinwerk-auto/../dist/index.html"]) {
+    const r = site(`<a href="${href}">s</a>`, { "secret.html": "<p>outside dist</p>" });
+    assert.equal(r.status, 1, href);
+    assert.match(r.out, /is not under \/feinwerk-auto\//, href);
+  }
+  const r = site('<a href="/feinwerk-auto/%2F..%2F..%2Fdist%2Findex.html">s</a>');
+  assert.equal(r.status, 1);
+  assert.match(r.out, /does not resolve/);
+  // A ../ that stays inside dist is what a browser resolves too.
+  assert.equal(site('<a href="/feinwerk-auto/fr/../book/">b</a>').status, 0);
+});
+
+test("a path in the wrong case fails on every file system, as it 404s on Pages", () => {
+  const r = site('<a href="/feinwerk-auto/Book/">b</a>');
+  assert.equal(r.status, 1);
+  assert.match(r.out, /\/feinwerk-auto\/Book\/ does not resolve/);
+});
+
+test("bad percent-encoding is reported against its page, not thrown", () => {
+  const r = site('<a href="/feinwerk-auto/%E0%A4%A/">b</a>');
+  assert.equal(r.status, 1);
+  assert.match(r.out, /index\.html: \/feinwerk-auto\/%E0%A4%A\/ is not valid percent-encoding/);
+});
+
+test("an encoded fragment matches the id it decodes to", () => {
+  assert.equal(site('<h2 id="café">c</h2><a href="#caf%C3%A9">c</a>').status, 0);
+  assert.equal(site('<h2 id="café">c</h2><a href="#cafe">c</a>').status, 1);
+});
+
+test("srcset, CSS url(), form action and formaction targets are checked", () => {
+  for (const body of [
+    '<img alt="" src="/feinwerk-auto/book/" srcset="/feinwerk-auto/a.png 1x, /feinwerk-auto/missing.png 2x">',
+    '<style>@font-face{font-family:f;src:url("/feinwerk-auto/_astro/fonts/missing.woff2")}</style>',
+    '<form action="/feinwerk-auto/missing/"></form>',
+    '<form method="dialog"><button formaction="/feinwerk-auto/missing/">x</button></form>',
+  ]) {
+    const r = site(body, { "dist/a.png": "png" });
+    assert.equal(r.status, 1, body);
+    assert.match(r.out, /missing.* does not resolve/, body);
+  }
+  assert.equal(site('<img alt="" src="/feinwerk-auto/a.png" srcset="/feinwerk-auto/a.png 1x, /feinwerk-auto/a.png 2x">', { "dist/a.png": "png" }).status, 0);
+});
+
+test("a Pages URL is internal over http and in any case of the host", () => {
+  for (const href of ["http://mingz6.github.io/feinwerk-auto/missing/", "HTTPS://MINGZ6.GITHUB.IO/feinwerk-auto/missing/"]) {
+    const r = site(`<a href="${href}">m</a>`);
+    assert.equal(r.status, 1, href);
+  }
+  assert.equal(site('<a href="https://mingz6.github.io/feinwerk-auto/book/#x">b</a>').status, 0);
+  assert.equal(site('<a href="https://github.com/Mingz6/feinwerk-auto">repo</a>').status, 0);
+});
+
+test("an empty or missing dist fails with the reason, not a pass or a stack trace", () => {
+  for (const files of [{ "dist/.keep": "" }, { "dist/_astro/a.js": "" }, { "README.md": "" }] as Record<string, string>[]) {
+    const r = check(files);
+    assert.equal(r.status, 1, Object.keys(files)[0]);
+    assert.match(r.out, /^Link check: dist\/ (has no HTML pages|is missing)/, Object.keys(files)[0]);
+  }
+});
