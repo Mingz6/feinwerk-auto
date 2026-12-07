@@ -444,25 +444,46 @@ test("the 3 廣東話 posts are written Cantonese in Traditional characters, wit
 });
 
 // The posts' rules above, on every French and Chinese page, screen-reader text included (docs/decisions.md, French spacing).
-// Text in attributes counts too: a screen reader reads aria-label, title and alt, and a share card shows the meta content.
+// Attribute text counts where a person reads it: aria-label, aria-description, title, alt and placeholder, and the content
+// of the metas a share card or a search result shows (PROSE_META). Left out as machine values: every other meta (robots,
+// viewport, theme-color, og:url, og:image, og:locale, og:type, twitter:card, any http-equiv such as a CSP), and URLs.
+// Text in an element marked with another language (lang="en" on a French page, or on an ancestor) follows its own rules.
+const PROSE_META = new Set(["description", "og:title", "og:description", "og:image:alt", "og:site_name", "twitter:title", "twitter:description", "twitter:image:alt"]);
 test("French and Chinese punctuation on every page, hidden labels and attribute text included", () => {
-  const code = (html: string) => html.replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>/g, "");
-  const strip = (html: string) => decode(code(html).replace(/<[^>]*>/g, ""));
+  const READ = ["aria-label", "aria-description", "title", "alt", "placeholder"];
+  // Comments, scripts and styles go, and each element in another language up to its first closing tag of that name,
+  // which is never past the element's own end (a nested one of the same name ends it early, so more is checked, not less).
+  const code = (html: string, lang: string) =>
+    html
+      .replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>/g, "")
+      .replace(new RegExp(`<([a-z][\\w-]*)\\b[^>]*?\\slang="(?!${lang})[^"]*"[^>]*?(?:\\/>|>(?:[\\s\\S]*?<\\/\\1>)?)`, "gi"), "");
+  const noUrls = (t: string) => t.replace(/\b[a-z][a-z\d+.-]*:\/\/[^\s"'<>]*/gi, "");
+  const strip = (html: string) => decode(html.replace(/<[^>]*>/g, ""));
   const attrs = (html: string) =>
-    [...code(html).matchAll(/\s(aria-label|aria-description|title|alt|placeholder|content)="([^"]*)"/g)].map((m) => ({ where: m[1], text: decode(m[2]) }));
+    [...html.matchAll(/<([a-z][\w-]*)(?:[^>"']|"[^"]*"|'[^']*')*>/gi)].flatMap(([tag, element]) => {
+      const kind = element.toLowerCase() === "meta" ? attrValues(tag, "name", "property")[0] : undefined;
+      const read = PROSE_META.has(kind) ? [...READ, "content"] : READ;
+      return read.flatMap((a) => attrValues(tag, a).map((text: string) => ({ where: kind && a === "content" ? kind : a, text })));
+    });
   const near = (t: string, re: RegExp) => {
     const m = re.exec(t);
     return m && t.slice(Math.max(0, m.index - 24), m.index + 8);
   };
   for (const file of pages) {
     const name = relative(DIST, file).replaceAll("\\", "/");
-    const html = readFileSync(file, "utf8");
-    for (const { where, text: t } of [{ where: "text", text: strip(html) }, ...attrs(html)]) {
-      if (name.startsWith("fr/")) {
+    const lang = name.startsWith("fr/") ? "fr" : name.startsWith("zh-") ? "zh" : null;
+    if (!lang) continue;
+    const html = code(readFileSync(file, "utf8"), lang);
+    for (const { where, text } of [{ where: "text", text: strip(html) }, ...attrs(html)]) {
+      const t = noUrls(text);
+      if (lang === "fr") {
         assert.equal(near(t, /[ \t\r\n][:%»]|«[ \t\r\n]/), null, `${name} (${where}): a breakable space in French typography`);
-        assert.equal(near(t, /[^\s\u00a0\u202f]:(?!\/\/|\d)/), null, `${name} (${where}): a colon with no no-break space before it`);
+        // An attribute has no markup to glue two words together, so a colon with a letter or digit right after it is
+        // notation there (hh:mm, 16:9); in prose a colon is followed by a space. Page text keeps the stricter rule.
+        const colon = where === "text" ? /[^\s\u00a0\u202f]:(?!\/\/|\d)/ : /[^\s\u00a0\u202f]:(?![\p{L}\p{N}/])/u;
+        assert.equal(near(t, colon), null, `${name} (${where}): a colon with no no-break space before it`);
       }
-      if (name.startsWith("zh-")) assert.equal(near(t, /\p{Script=Han}[,.:;?!()]|[,:;?!(]\p{Script=Han}/u), null, `${name} (${where}): half-width punctuation next to Chinese`);
+      if (lang === "zh") assert.equal(near(t, /\p{Script=Han}[,.:;?!()]|[,:;?!(]\p{Script=Han}/u), null, `${name} (${where}): half-width punctuation next to Chinese`);
     }
   }
 });

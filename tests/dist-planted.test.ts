@@ -45,6 +45,7 @@ const photo = (name: string): Fault => (dist) => {
 const ROBOTS = /<meta name="robots" content="noindex,\s*nofollow">/;
 const PUNCT = "French and Chinese punctuation";
 const intoMain = (file: string, snippet: string): Fault => (dist) => edit(dist, file, /<main\b[^>]*>/, `$&${snippet}`);
+const intoHeadOf = (file: string, snippet: string): Fault => (dist) => edit(dist, file, /<\/head>/, `${snippet}$&`);
 
 const LOGO = "^no maker logo";
 const faults: [name: string, pattern: string | null, fault: Fault][] = [
@@ -91,6 +92,11 @@ const faults: [name: string, pattern: string | null, fault: Fault][] = [
   ["a French aria-label with no space before its colon", PUNCT, intoMain("fr/index.html", '<button type="button" aria-label="Thème: Auto"></button>')],
   ["a Chinese share-card text with half-width brackets", PUNCT, (d) => edit(d, "zh-hans/index.html", /(<meta property="og:image:alt" content=")[^"]*/, "$1温哥华欧洲车维修 (设计概念)")],
   ["a Chinese title with a half-width comma", PUNCT, intoMain("zh-hk/index.html", '<abbr title="設計,概念">x</abbr>')],
+  // What the punctuation check leaves out (the cases after the faults) must not hide these.
+  ["a French share-card description with no space before its colon", PUNCT, (d) => edit(d, "fr/index.html", /(<meta property="og:description" content=")[^"]*/, "$1Réparation: BMW et MINI")],
+  ["a French placeholder with a plain colon in its prose", PUNCT, intoMain("fr/index.html", '<input type="text" aria-label="Modèle" placeholder="Ex.: BMW 328i">')],
+  ["a French title on an element marked fr-CA", PUNCT, intoMain("fr/index.html", '<span lang="fr-CA" title="Thème: Auto">x</span>')],
+  ["a half-width comma after a URL in Chinese text", PUNCT, intoMain("zh-hans/index.html", "<p>详见 https://例子.com/博客.html ,谢谢</p>")],
   ["a meta refresh to a missing page", null, intoHead('<meta http-equiv="refresh" content="0;url=/feinwerk-auto/nope/">')],
   ["a second # in a fragment", null, (d) => intoHome(`<a href="/feinwerk-auto/#${readFileSync(join(d, "index.html"), "utf8").match(/\sid="([^"]+)"/)![1]}#nope">x</a>`)(d)],
   ["a link to an id that is only inside a comment", null, intoHome('<!-- <p id="ghost"></p> --><a href="#ghost">x</a>')],
@@ -103,6 +109,22 @@ test("the untouched copy passes the link check and the checks the faults go afte
     assert.equal(r.failed, false, r.out.slice(-1500));
   }
 });
+
+// The punctuation check reads text a person reads in the page's language: machine values and another language's text are left out.
+const notPunctuation: [name: string, fault: Fault][] = [
+  ["a Content-Security-Policy meta on a French page", intoHeadOf("fr/index.html", `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; connect-src https:">`)],
+  ["a time placeholder on a French page", intoMain("fr/index.html", '<input type="text" aria-label="Heure" placeholder="hh:mm">')],
+  ['an English title on a span marked lang="en" on a French page', intoMain("fr/index.html", '<span lang="en" title="Source code: GitHub">GitHub</span>')],
+  ['an English title inside an element marked lang="en" on a French page', intoMain("fr/index.html", '<p lang="en">See the <a href="#main" title="Source code: GitHub">code</a>.</p>')],
+  ["a URL with Chinese characters in a meta on a Chinese page", intoHeadOf("zh-hans/index.html", '<meta property="og:see_also" content="https://example.com/博客.html">')],
+  ["a URL with Chinese characters in Chinese text", intoMain("zh-hk/index.html", "<p>詳情見 https://例子.com/博客.html</p>")],
+];
+for (const [name, fault] of notPunctuation) {
+  test(`the punctuation check passes ${name}`, () => {
+    const r = runWith(PUNCT, fault);
+    assert.equal(r.failed, false, r.out.slice(-1500));
+  });
+}
 
 // The image sniff reads "BM" as a bitmap; a text file that starts with "BMW" is no image.
 test("a text file that starts with BMW is not taken for an image", () => {
