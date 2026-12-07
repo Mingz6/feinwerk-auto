@@ -19,6 +19,7 @@ after(() => rmSync(ROOT, { recursive: true, force: true }));
 
 type Fault = (dist: string) => void;
 const ADDRESS = "^index\\.html: sample phone and address only";
+const ABOUT_ADDRESS = "^about/index\\.html: sample phone and address only";
 const BUDGET = "^every page ships under";
 const DISCLAIMER = "^fr/about/index\\.html: footer disclaimer in the page language";
 const LINKS = null;
@@ -74,6 +75,20 @@ const faults: [name: string, pattern: string | null, fault: Fault][] = [
       ),
   ],
   [
+    "a JSON-LD streetAddress with no postal code",
+    ADDRESS,
+    (d) =>
+      edit(
+        d,
+        "index.html",
+        /<\/head>/,
+        '<script type="application/ld+json">{"@type":"AutoRepair","address":{"@type":"PostalAddress","streetAddress":"13450 104 Ave","addressLocality":"Surrey"}}</script>$&',
+      ),
+  ],
+  ["the footer's Address row set to a real street", ADDRESS, (d) => edit(d, "index.html", /(<dt>Address<\/dt><dd>)88 Sample Way/, "$113450 104 Ave")],
+  ["the Visit block's address set to a real street", ADDRESS, (d) => edit(d, "index.html", /(<h3>Address<\/h3><p>)88 Sample Way/, "$12329 West Mall")],
+  ["the About page's address set to a real street", ABOUT_ADDRESS, (d) => edit(d, "about/index.html", /(<h2 id="find-title">[^<]*<\/h2><p>)88 Sample Way/, "$18888 No 3 Rd")],
+  [
     "an inline module that imports a 24 KB chunk",
     BUDGET,
     (d) => { bigChunk(d); beforeBodyEnd('<script type="module">import "/feinwerk-auto/_astro/big.js";</script>')(d); },
@@ -119,8 +134,8 @@ const faults: [name: string, pattern: string | null, fault: Fault][] = [
   ],
 ];
 
-test("control: an untouched copy of dist passes the address, budget and disclaimer tests and the link check", () => {
-  for (const pattern of [ADDRESS, BUDGET, DISCLAIMER, LINKS]) {
+test("control: an untouched copy of dist passes the address tests on two pages, the budget and disclaimer tests and the link check", () => {
+  for (const pattern of [ADDRESS, ABOUT_ADDRESS, BUDGET, DISCLAIMER, LINKS]) {
     const r = runWith(pattern, () => {});
     assert.ok(!r.failed, `${pattern ?? "link check"}\n${r.out}`);
     if (pattern) assert.match(r.out, /ℹ pass [1-9]/, `${pattern} matched no test`);

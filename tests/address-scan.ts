@@ -1,9 +1,18 @@
 // What the demo-safety check reads as an address on a built page (tests/dist.test.ts, "sample phone and address only").
 // Kept on its own so tests/address-scan.test.ts can run text that must pass and text that must fail against it without a build.
 import { unescape as decode } from "../scripts/html-read.mjs";
+import { en } from "../src/i18n/en.ts";
+import { fr } from "../src/i18n/fr.ts";
+import { zhHans } from "../src/i18n/zh-hans.ts";
+import { zhHk } from "../src/i18n/zh-hk.ts";
 
 /** The made-up street address the site shows. It has no postal code, so any postal code on a page is a real one. */
 export const SAMPLE_STREET = "88 Sample Way";
+
+/** Trimmed, with each run of spaces (no-break ones too) as one space. */
+const collapse = (s: string) => s.replace(/\s+/g, " ").trim();
+/** The street of a rendered address, "88 Sample Way, Vancouver, BC": the part before the first comma. */
+export const streetOf = (address: string) => collapse(address.split(",")[0]);
 
 // "V6K 2E9", "V6K2E9", "V6K-2E9". Not inside a longer token or after a #: "#E0E0E0" is a colour, "…-K2M4P6-…" a verification key.
 const POSTAL_CODE = /(?<![#\w-])[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d(?![\w-])/g;
@@ -156,3 +165,52 @@ export const addressesIn = (html: string): string[] => {
   // "88, Sample Way" is how a French page may write the sample: the comma after the number is no part of the street.
   return [...read.matchAll(POSTAL_CODE), ...read.matchAll(STREET_ADDRESS)].map((m) => m[0].replace(/^(\d+[A-Z]?),/, "$1"));
 };
+
+/**
+ * What a page's JSON-LD says that the sample doesn't: every streetAddress must be the sample street (after trimming and
+ * collapsing spaces), and the sample has no postal code, so a postalCode with anything in it is a real one.
+ * A block that doesn't parse is skipped here, as a crawler skips it; its text still goes through the postal-code scan.
+ */
+export const jsonLdFaults = (html: string, page = readPage(html)): string[] =>
+  page.json
+    .filter((block) => block.type === "application/ld+json")
+    .flatMap(({ body }) => {
+      let data: unknown;
+      try {
+        data = JSON.parse(body);
+      } catch {
+        return [];
+      }
+      const faults: string[] = [];
+      const walk = (v: unknown): void => {
+        if (Array.isArray(v)) v.forEach(walk);
+        else if (v && typeof v === "object")
+          for (const [key, value] of Object.entries(v)) {
+            if (key === "streetAddress" && collapse(String(value)) !== SAMPLE_STREET) faults.push(`streetAddress ${JSON.stringify(value)}`);
+            else if (key === "postalCode" && collapse(String(value ?? "")) !== "") faults.push(`postalCode ${JSON.stringify(value)}`);
+            else walk(value);
+          }
+      };
+      walk(data);
+      return faults;
+    });
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// The heading the footer's Address row and the Visit block carry, in each page language: "Address", "Adresse", "地址".
+const LABEL = [...new Set([en, fr, zhHans, zhHk].flatMap((t) => [t["footer.address"], t["visit.address"]]))].map(escape).join("|");
+// An opening tag with any attributes. [^<>] keeps each try inside one tag, so a page of unclosed tags is still read in one pass.
+const open = (tag: string) => String.raw`<${tag}(?:\s[^<>]*)?>`;
+export const FOOTER = "the footer's Address row";
+/**
+ * The places the site renders its address, each from site.json's street, city and region (src/components/Footer.astro,
+ * Visit.astro, src/views/About.astro): the footer on every page, the Visit block on the home and contact pages,
+ * and the About page's "Finding the unit" card. The site has no <address> element and no JSON-LD.
+ */
+const SHOWN_AT: [where: string, re: RegExp][] = [
+  [FOOTER, new RegExp(String.raw`${open("dt")}(?:${LABEL})</dt>\s*${open("dd")}([^<]*)</dd>`, "g")],
+  ["the Visit block", new RegExp(String.raw`${open("h3")}(?:${LABEL})</h3>\s*${open("p")}([^<]*)</p>`, "g")],
+  ["the About page's Finding the unit card", new RegExp(String.raw`<h2\s[^<>]*\bid="find-title"[^<>]*>[^<]*</h2>\s*${open("p")}([^<]*)</p>`, "g")],
+];
+/** The address in each place the site renders one, decoded, as a visitor reads it. */
+export const shownAddresses = (html: string) =>
+  SHOWN_AT.flatMap(([where, re]) => [...html.matchAll(re)].map((m) => ({ where, address: collapse(decode(m[1])) })));

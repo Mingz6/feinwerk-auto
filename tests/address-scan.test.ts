@@ -2,7 +2,7 @@
 // Each line is a piece of page HTML, scanned on its own. Copy that trips the scan, or an address that gets past it, becomes a line here.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addressesIn, SAMPLE_STREET } from "./address-scan.ts";
+import { addressesIn, FOOTER, jsonLdFaults, SAMPLE_STREET, shownAddresses, streetOf } from "./address-scan.ts";
 
 const real = (html: string) => addressesIn(html).filter((s) => s !== SAMPLE_STREET);
 
@@ -210,10 +210,15 @@ test("a 1 MB page of unclosed tags, quotes, comments or scripts is read in under
     entities: `<p>${fill("&#1")}</p>`,
     attributes: fill('<p title="V6K 2E9" '),
     dt: fill("<dt"),
+    "address rows": fill("<dt>Address</dt><dd>88 Sample Way"),
+    headings: fill('<h2 id="find-title"'),
+    "JSON-LD": fill('<script type="application/ld+json">{"streetAddress":"'),
   };
   for (const [name, html] of Object.entries(floods)) {
     const start = performance.now();
     addressesIn(html);
+    jsonLdFaults(html);
+    shownAddresses(html);
     const ms = performance.now() - start;
     assert.ok(ms < 2000, `${name}: ${Math.round(ms)} ms`);
   }
@@ -221,4 +226,65 @@ test("a 1 MB page of unclosed tags, quotes, comments or scripts is read in under
 
 test("the sample address is found as the sample, however it is spaced", () => {
   assert.deepEqual(SAMPLE_FORMS.map((html) => ({ html, found: addressesIn(html) })).filter((r) => r.found.join() !== SAMPLE_STREET), []);
+});
+
+const ld = (data: unknown) => `<script type="application/ld+json">${JSON.stringify(data)}</script>`;
+const shop = (address: unknown) => ld({ "@context": "https://schema.org", "@type": "AutoRepair", name: "Feinwerk Auto", address });
+
+/** JSON-LD a crawler reads: only the sample street, and no postal code. */
+const JSON_LD_PASS = [
+  shop({ "@type": "PostalAddress", streetAddress: "88 Sample Way", addressLocality: "Vancouver", addressRegion: "BC" }),
+  shop({ "@type": "PostalAddress", streetAddress: " 88  Sample Way ", addressLocality: "Vancouver" }),
+  // site.json's postal code is "", and an empty one names no place.
+  shop({ "@type": "PostalAddress", streetAddress: "88 Sample Way", postalCode: "" }),
+  ld({ "@type": "WebPage", name: "Brakes" }),
+  // Not JSON-LD: the page script's strings. The postal-code scan reads them; this check is for what a crawler takes as an address.
+  '<script type="application/json">{"streetAddress":"2150 W Broadway"}</script>',
+  // A block that doesn't parse is skipped, as a crawler skips it.
+  '<script type="application/ld+json">{"streetAddress":"2150 W Broadway",</script>',
+];
+const JSON_LD_FAIL = [
+  shop({ "@type": "PostalAddress", streetAddress: "13450 104 Ave", addressLocality: "Surrey" }),
+  shop({ "@type": "PostalAddress", streetAddress: "#200-1234 Main St", addressLocality: "Vancouver" }),
+  shop({ "@type": "PostalAddress", streetAddress: "88 Sample Way", postalCode: "V6K 2E9" }),
+  shop({ "@type": "PostalAddress", streetAddress: "88 Sample Way, Unit 5" }),
+  shop({ "@type": "PostalAddress", streetAddress: "2150 W BROADWAY" }),
+  ld({ "@graph": [{ "@type": "WebPage" }, { "@type": "AutoRepair", address: { streetAddress: "8888 No 3 Rd" } }] }),
+  ld([{ "@type": "Place", address: { "@type": "PostalAddress", postalCode: "V5T3E1" } }]),
+];
+
+test("JSON-LD names only the sample street and no postal code", () => {
+  assert.deepEqual(JSON_LD_PASS.map((html) => ({ html, faults: jsonLdFaults(html) })).filter((r) => r.faults.length), []);
+  assert.deepEqual(JSON_LD_FAIL.filter((html) => !jsonLdFaults(html).length), []);
+});
+
+/** The site's three address places, in its own markup, holding the sample. */
+const SHOWN_PASS = [
+  '<dl class="footer-contact"><div><dt>Address</dt><dd>88 Sample Way, Vancouver, BC</dd></div></dl>',
+  "<dl><div><dt>Adresse</dt><dd>88&nbsp;Sample&nbsp;Way, Vancouver, BC</dd></div></dl>",
+  "<dl><div><dt>地址</dt><dd>88 Sample Way, Vancouver, BC</dd></div></dl>",
+  // City and region are no secret: only the street is compared.
+  "<dl><div><dt>Address</dt><dd>88 Sample Way, Burnaby, BC</dd></div></dl>",
+  '<div class="visit-info"><h3>Address</h3><p>88 Sample Way, Vancouver, BC</p><h3>Hours</h3></div>',
+  '<h2 id="find-title">Finding the unit</h2><p>88 Sample Way, Vancouver, BC</p>',
+  // Other rows of the footer are not addresses.
+  '<dl><div><dt>Phone</dt><dd><a class="phone" href="tel:+16045550148">604-555-0148</a></dd></div></dl>',
+];
+const SHOWN_FAIL = [
+  '<dl class="footer-contact"><div><dt>Address</dt><dd>13450 104 Ave, Surrey, BC</dd></div></dl>',
+  "<dl><div><dt>Adresse</dt><dd>1234, rue Main, Vancouver (C.-B.)</dd></div></dl>",
+  "<dl><div><dt>地址</dt><dd>2150 W Broadway, Vancouver, BC</dd></div></dl>",
+  "<dl><div><dt>Address</dt><dd>Unit 5, 88 Sample Way, Vancouver, BC</dd></div></dl>",
+  "<dl><div><dt>Address</dt><dd>2150&nbsp;W&nbsp;Broadway</dd></div></dl>",
+  '<div class="visit-info"><h3>Address</h3><p>2329 West Mall, Vancouver, BC</p></div>',
+  '<h2 id="find-title">Trouver l’atelier</h2><p>8888 No 3 Rd, Richmond, BC</p>',
+];
+
+test("each place the site renders its address holds the sample street", () => {
+  const off = (html: string) => shownAddresses(html).filter((s) => streetOf(s.address) !== SAMPLE_STREET);
+  assert.deepEqual(SHOWN_PASS.filter((html) => off(html).length), []);
+  // A pass line that holds the sample must be found in its place, or the check would pass it unread.
+  assert.deepEqual(SHOWN_PASS.filter((html) => html.includes("Sample") && !shownAddresses(html).length), []);
+  assert.deepEqual(SHOWN_FAIL.filter((html) => !off(html).length), []);
+  assert.deepEqual(shownAddresses(SHOWN_PASS[0]).map((s) => s.where), [FOOTER]);
 });

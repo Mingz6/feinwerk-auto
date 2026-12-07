@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { gzipSync } from "node:zlib";
 import { attrValues, unescape as decode } from "../scripts/html-read.mjs";
-import { addressesIn, SAMPLE_STREET } from "./address-scan.ts";
+import { addressesIn, FOOTER, jsonLdFaults, SAMPLE_STREET, shownAddresses, streetOf } from "./address-scan.ts";
 import { en } from "../src/i18n/en.ts";
 import { fr } from "../src/i18n/fr.ts";
 import { zhHans } from "../src/i18n/zh-hans.ts";
@@ -103,6 +103,11 @@ for (const file of pages) {
       [],
       "a postal code or a street address other than the sample one. Copy that is no address: add its line to MUST_PASS in tests/address-scan.test.ts, then fix tests/address-scan.ts",
     );
+    // The exact places: JSON-LD, and each place the site renders its address. The footer is on every page.
+    assert.deepEqual(jsonLdFaults(html), [], "JSON-LD with a street other than the sample one, or a postal code");
+    const shown = shownAddresses(html);
+    assert.ok(shown.some((s) => s.where === FOOTER), `${FOOTER} is missing`);
+    assert.deepEqual(shown.filter((s) => streetOf(s.address) !== SAMPLE_STREET), [], "an address the site renders that is not the sample one");
   });
 }
 
