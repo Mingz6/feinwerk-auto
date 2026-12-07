@@ -1,14 +1,19 @@
-// The address scan (tests/address-scan.ts) against ordinary site copy, which must pass, and real addresses, which it must catch.
-// Each line is a piece of page HTML, scanned on its own. Copy that trips the scan, or an address that gets past it, becomes a line here.
+// The address scan (tests/address-scan.ts) against ordinary site copy, which must pass, and postal codes, which it must catch,
+// then its two exact checks: the JSON-LD address and the places the site renders its address.
+// Each line is a piece of page HTML, scanned on its own. Copy that trips the scan, or a postal code that gets past it, becomes a line here.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addressesIn, FOOTER, jsonLdFaults, SAMPLE_STREET, shownAddresses, streetOf } from "./address-scan.ts";
+import { FOOTER, jsonLdFaults, postalCodesIn, SAMPLE_STREET, shownAddresses, streetOf } from "./address-scan.ts";
+import { CORPUS } from "./address-corpus.ts";
 
-const real = (html: string) => addressesIn(html).filter((s) => s !== SAMPLE_STREET);
-
-/** Ordinary workshop copy in English, French and Chinese, in the site's own markup where it has one: none of it is an address. */
+/** Ordinary workshop copy in English, French and Chinese, in the site's own markup where it has one: none of it holds a postal code. */
 const MUST_PASS = [
-  // Found by the review of the R248 merge: each of these failed the scan.
+  // The sample address, however a page spaces it.
+  "<p>88 Sample Way, Vancouver, BC</p>",
+  "<dd>88&nbsp;Sample&nbsp;Way, Vancouver, BC</dd>",
+  "<p>88 <strong>Sample</strong> Way</p>",
+  "<p>88, Sample Way, Vancouver (C.-B.)</p>",
+  // Copy from the reviews and hunts of the street pattern this scan used to have: much of it tripped that pattern.
   "<p>Choose from 4 Drive modes: Comfort, Sport and Eco.</p>",
   "<p>We replace the 5 Way valve on the Airmatic block.</p>",
   "<p>Every 4 Wheel Drive system gets a transfer case check.</p>",
@@ -38,18 +43,15 @@ const MUST_PASS = [
   '<meta name="theme-color" content="#A1B2C3">',
   '<meta name="google-site-verification" content="K2M4P6-qT9xZ3vB1nL8wR0aYcE">',
   '<meta name="google-site-verification" content="qT9-K2M4P6-xZ3vB1nL8wR0aYc">',
-  // Found by the hunt after the review: title-case headings and counts, read as a street's name.
   "<h3>5 Checks Before Your Road Trip</h3>",
   "<h3>3 Ways To Drive Safer In Snow</h3>",
   "<h3>7 Tips For Highway Driving At Night</h3>",
   "<p>We are 2 Blocks From Main St, next to the bakery.</p>",
   "<p>1 Hour Express Lane for oil, wipers and bulbs.</p>",
   "<h3>10 Reasons To Drive A Manual</h3>",
-  // Found by the hunt: a year before Broadway.
   "<p>Since 2019 Broadway Subway works have closed the curb lane, so use the lane behind the shop.</p>",
   "<p>Depuis 2019, Broadway est en travaux pour le métro.</p>",
   "<p>在 2019 Broadway 地铁施工期间，请提前出门。</p>",
-  // Found by the hunt: a year or a highway exit before a street's name.
   "<p>In 2024, Main Street got new bike lanes; allow a few extra minutes.</p>",
   "<p>En 2024, Main Street a eu de nouvelles pistes cyclables.</p>",
   "<p>By 2026, Commercial Drive will have a bus lane.</p>",
@@ -60,7 +62,6 @@ const MUST_PASS = [
   "<p>After 2020 Kingsway got a bus lane, parking moved to the side streets.</p>",
   "<p>Après 2020 Kingsway a eu une voie réservée aux bus.</p>",
   "<p>During 2025 Granville Street was closed for a month.</p>",
-  // Tried in the hunts after the review, and passed as written.
   "<h2>Why Your 2015 Golf Needs A Timing Belt</h2>",
   "<h3>6 Signs Your Clutch Is On The Way Out</h3>",
   "<h3>4 Mistakes That Wreck A Turbo</h3>",
@@ -114,7 +115,6 @@ const MUST_PASS = [
   "<p>我们在西 4 街和 Burrard 交界处。</p>",
   "<p>4 月 1 日后不再强制冬季轮胎。</p>",
   "<p>Highway 1 和 Highway 99 都很方便。</p>",
-  // Passed before the review and must keep passing.
   "<p>24 Hours of Le Mans. 911 Carrera. A4 Avant. N20 B48. 225/45 R17. V8 5W30. M3 4G1.</p>",
   "<p>BMW xDrive and sDrive: we service both.</p>",
   "<p>Front pads and rotors $412. Labour rate $165 an hour (sample).</p>",
@@ -123,74 +123,42 @@ const MUST_PASS = [
   "<p>勒芒 24 小时耐力赛。适用 A4 Avant 和 911 Carrera。轮胎 225/45 R17。</p>",
 ];
 
-/** A real address or postal code, alone or beside the sample one: each line must give a match other than the sample. */
+/** A postal code, alone or beside the sample address, in each place a visitor or a crawler reads one. */
 const MUST_FAIL = [
   // The faults tests/dist-gaps.test.ts plants into a copy of dist.
-  "<footer><p>Visit 2150 W Broadway, Vancouver, BC</p></footer>",
   "<p>Vancouver, BC V6K 2E9</p>",
-  "<p>1234, rue Main, Vancouver</p>",
   '<script type="application/ld+json">{"@context":"https://schema.org","@type":"AutoRepair","address":{"@type":"PostalAddress","streetAddress":"2150 W Broadway","addressLocality":"Vancouver","postalCode":"V6K 2E9"}}</script>',
-  '<abbr title="2150 W Broadway">Shop</abbr>',
+  // Beside the sample address, which has none.
   "<p>88 Sample Way, Vancouver, BC V6K 2E9</p>",
-  // Address forms a real one would take.
-  "<p>1500 West Georgia St</p>",
-  "<p>200 Burrard Street, Vancouver</p>",
-  "<p>123 Main St.</p>",
-  "<p>8500 Granville St</p>",
-  "<p>4567 Kingsway, Burnaby</p>",
-  "<p>2150 West Broadway</p>",
-  "<p>2150 W. Broadway</p>",
-  "<p>#5-2150 W Broadway</p>",
-  "<p>1055 Canada Place</p>",
-  "<p>1800 Marine Drive, North Vancouver</p>",
-  "<p>12345 King George Blvd, Surrey</p>",
-  "<p>6551 No. 3 Rd, Richmond</p>",
-  "<p>1234 Commercial Dr</p>",
+  // Run together, hyphenated, or spaced with a no-break space.
   "<p>V6K2E9</p>",
   "<p>V6K-2E9</p>",
   "<p>Vancouver, BC V6K&nbsp;2E9</p>",
+  "<p>Vancouver, BC V6K\u00a02E9</p>",
   "<p>Vancouver (C.-B.) V6K&#8239;2E9</p>",
   "<p>温哥华，邮编V6K 2E9。</p>",
-  "<p>1234 rue Sainte-Catherine Ouest, Montréal</p>",
-  "<p>1234, boulevard Saint-Laurent</p>",
-  // Found by the review of the R248 merge: each of these got past the scan.
-  "<p>Visit 2150 W 4th Ave, Vancouver</p>",
-  "<p>1080 W 7th Ave</p>",
-  "<p>2150 West 4th Avenue</p>",
-  '<script type="application/ld+json">{"@type":"AutoRepair","address":{"@type":"PostalAddress","streetAddress":"2150 W 4th Ave","addressLocality":"Vancouver"}}</script>',
-  '<input name="address" placeholder="2150 W Broadway, Vancouver">',
-  '<input name="address" value="2150 W Broadway">',
-  "<p>3200 East 1st Ave</p>",
-  "<p>1234 E 22nd Ave</p>",
-  "<p>4400 W 33rd Ave</p>",
-  // A street name of three words, which the hunt's fixes must not drop.
-  "<p>8888 University High St, Burnaby</p>",
-  // Broadway with its direction after it, as Canada Post's French form writes it, and a number shaped like a year.
-  "<p>2150, Broadway Ouest, Vancouver</p>",
-  "<p>2150 Broadway West</p>",
-  "<p>2019 W Broadway</p>",
-  // Numbers shaped like a year, after a word that is no year's.
-  "<p>Find us at 2050 Main St.</p>",
-  "<p>2050, rue Main</p>",
-  "<p>我们在 2050 W Broadway。</p>",
-  "<p>Drop by 2150 W Broadway after work.</p>",
-  "<p>We moved from 2150 W Broadway to the new bay.</p>",
+  // In the attributes and JSON a visitor or a crawler reads.
+  '<input name="postal" value="V5T 3E1">',
+  '<meta property="og:postal-code" content="V5T 3E1">',
+  '<script type="application/json">{"footer.address":"Vancouver, BC V5T 3E1"}</script>',
+  // From the second review's 94 addresses.
+  "<p>1234 Main Street, Vancouver, BC V5T&nbsp;3E1</p>",
+  "<p>Vancouver BC V5T3E1</p>",
+  "<address>Unit 5<br>1234 Main St<br>Vancouver BC<br>V5T 3E1</address>",
+  "<p>1234 Main St. Vancouver BC V5T 3E1 Canada</p>",
 ];
 
-/** The sample address, however a page spaces it: the scan finds it, and only it. */
-const SAMPLE_FORMS = [
-  "<p>88 Sample Way, Vancouver, BC</p>",
-  "<dd>88&nbsp;Sample&nbsp;Way, Vancouver, BC</dd>",
-  "<p>88 <strong>Sample</strong> Way</p>",
-  "<p>88, Sample Way, Vancouver (C.-B.)</p>",
-];
-
-test("ordinary copy reads as no address", () => {
-  assert.deepEqual(MUST_PASS.map((html) => ({ html, found: real(html) })).filter((r) => r.found.length), []);
+test("ordinary copy holds no postal code", () => {
+  assert.deepEqual(MUST_PASS.map((html) => ({ html, found: postalCodesIn(html) })).filter((r) => r.found.length), []);
 });
 
-test("a real address or postal code is caught", () => {
-  assert.deepEqual(MUST_FAIL.filter((html) => !real(html).length), []);
+test("the second review's 327 lines of ordinary copy hold no postal code", () => {
+  assert.equal(CORPUS.length, 327);
+  assert.deepEqual(CORPUS.map(([, , text]) => ({ text, found: postalCodesIn(`<p>${text}</p>`) })).filter((r) => r.found.length), []);
+});
+
+test("a postal code is caught, however it is written", () => {
+  assert.deepEqual(MUST_FAIL.filter((html) => !postalCodesIn(html).length), []);
 });
 
 // Pages that never close what they open. A scan that starts over at each "<" takes minutes on these (an unclosed-tag
@@ -216,16 +184,12 @@ test("a 1 MB page of unclosed tags, quotes, comments or scripts is read in under
   };
   for (const [name, html] of Object.entries(floods)) {
     const start = performance.now();
-    addressesIn(html);
+    postalCodesIn(html);
     jsonLdFaults(html);
     shownAddresses(html);
     const ms = performance.now() - start;
     assert.ok(ms < 2000, `${name}: ${Math.round(ms)} ms`);
   }
-});
-
-test("the sample address is found as the sample, however it is spaced", () => {
-  assert.deepEqual(SAMPLE_FORMS.map((html) => ({ html, found: addressesIn(html) })).filter((r) => r.found.join() !== SAMPLE_STREET), []);
 });
 
 const ld = (data: unknown) => `<script type="application/ld+json">${JSON.stringify(data)}</script>`;

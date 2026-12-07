@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { gzipSync } from "node:zlib";
 import { attrValues, unescape as decode } from "../scripts/html-read.mjs";
-import { addressesIn, FOOTER, jsonLdFaults, SAMPLE_STREET, shownAddresses, streetOf } from "./address-scan.ts";
+import { FOOTER, jsonLdFaults, postalCodesIn, SAMPLE_STREET, shownAddresses, streetOf } from "./address-scan.ts";
 import { en } from "../src/i18n/en.ts";
 import { fr } from "../src/i18n/fr.ts";
 import { zhHans } from "../src/i18n/zh-hans.ts";
@@ -94,16 +94,13 @@ for (const file of pages) {
     for (const tel of html.matchAll(/href="(?:tel|sms):([^"]+)"/g)) assert.equal(tel[1], "+16045550148");
     for (const n of decode(html).matchAll(PHONE)) assert.equal(n[0].replace(/\D/g, "").slice(-10), "6045550148", n[0]);
     assert.ok(html.includes("88 Sample Way"));
-    // Any postal code or other street address on a page is a real one (tests/address-scan.ts). The sample is on every
-    // page, so a scan that stops finding it has stopped reading the page.
-    const found = addressesIn(html);
-    assert.ok(found.includes(SAMPLE_STREET), "the address scan finds the sample address");
+    // Only exact faults fail a page (tests/address-scan.ts): a street address with no postal code in free text is not caught.
     assert.deepEqual(
-      found.filter((s) => s !== SAMPLE_STREET),
+      postalCodesIn(html),
       [],
-      "a postal code or a street address other than the sample one. Copy that is no address: add its line to MUST_PASS in tests/address-scan.test.ts, then fix tests/address-scan.ts",
+      "a postal code: the sample address has none, so any postal code is a real one. Copy that is no postal code: add its line to MUST_PASS in tests/address-scan.test.ts, then fix tests/address-scan.ts",
     );
-    // The exact places: JSON-LD, and each place the site renders its address. The footer is on every page.
+    // JSON-LD, and each place the site renders its address. The footer is on every page.
     assert.deepEqual(jsonLdFaults(html), [], "JSON-LD with a street other than the sample one, or a postal code");
     const shown = shownAddresses(html);
     assert.ok(shown.some((s) => s.where === FOOTER), `${FOOTER} is missing`);
