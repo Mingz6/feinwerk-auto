@@ -57,6 +57,9 @@ const MUST_PASS = [
   "<p>Take Exit 28 Grandview Highway and turn right at the lights.</p>",
   "<p>Prenez la sortie 28 Grandview Highway, puis à droite.</p>",
   "<p>从 1 号公路 Exit 28 Grandview Highway 出口下。</p>",
+  "<p>After 2020 Kingsway got a bus lane, parking moved to the side streets.</p>",
+  "<p>Après 2020 Kingsway a eu une voie réservée aux bus.</p>",
+  "<p>During 2025 Granville Street was closed for a month.</p>",
   // Passed before the review and must keep passing.
   "<p>24 Hours of Le Mans. 911 Carrera. A4 Avant. N20 B48. 225/45 R17. V8 5W30. M3 4G1.</p>",
   "<p>BMW xDrive and sDrive: we service both.</p>",
@@ -116,6 +119,8 @@ const MUST_FAIL = [
   "<p>Find us at 2050 Main St.</p>",
   "<p>2050, rue Main</p>",
   "<p>我们在 2050 W Broadway。</p>",
+  "<p>Drop by 2150 W Broadway after work.</p>",
+  "<p>We moved from 2150 W Broadway to the new bay.</p>",
 ];
 
 /** The sample address, however a page spaces it: the scan finds it, and only it. */

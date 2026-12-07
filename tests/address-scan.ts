@@ -18,9 +18,12 @@ const TYPE = "St|Street|Ave|Avenue|Way|Rd|Road|Blvd|Boulevard|Dr|Drive|Hwy|Highw
 // The name is what keeps "4 Drive modes" and "5 Way valve" out. Broadway and Kingsway are addresses with no type.
 // Vancouver's Broadway is always East or West ("2150 W Broadway", "2150, Broadway Ouest"): "Since 2019 Broadway…" is a year.
 // French "route" is left out: "la 1 route Panoramique" is copy, not an address.
+// Known limit: a title-case heading with a count, a word and then Road, Drive or Highway ("The 3 Best Road Trips") reads as
+// a street. The site writes headings in sentence case ("3 best road trips"), which passes.
 const BROADWAY = String.raw`${DIRECTION}Broadway|Broadway\s+(?:East|West|Est|Ouest)`;
 // A number after these words is a year or a highway exit, not a street number: "Since 2019 Main Street…", "Exit 28 Grandview Highway".
-const NOT_AFTER = String.raw`(?<!\b(?:[Ss]ince|[Ii]n|[Uu]ntil|[Ee]xit|[Ss]ortie|[Dd]epuis|[Ee]n)\s+)`;
+// ("by" and "from" stay out: "drop by 2150 W Broadway", "we moved from 2150 W Broadway".)
+const NOT_AFTER = String.raw`(?<!\b(?:[Ss]ince|[Ii]n|[Uu]ntil|[Aa]fter|[Dd]uring|[Ee]xit|[Ss]ortie|[Dd]epuis|[Ee]n|[Aa]près|[Pp]endant)\s+)`;
 // A street number takes a comma only in French ("1234, rue Main", "88, Sample Way"), so a year and its comma
 // before a street's name is a sentence: "By 2026, Commercial Drive…". A French address keeps its comma whatever the number.
 const NOT_YEAR = String.raw`(?<!\b(?:19|20)\d\d)`;
