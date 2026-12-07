@@ -41,18 +41,21 @@ const POSTAL_CODE = /\b[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPR
 // "2150 W Broadway", "1500 West Georgia St", "1234, rue Main": a number, then a street name with its type.
 const STREET_ADDRESS =
   /\b\d{1,5}[A-Z]?,?\s+(?:(?:[NSEW]\.?\s+)?(?:\p{Lu}[\p{L}'.-]*\s+){0,3}(?:St|Street|Ave|Avenue|Way|Rd|Road|Blvd|Boulevard|Dr|Drive|Hwy|Highway|Cres|Crescent|Pl|Place|Ln|Lane|Ct|Court|Broadway|Kingsway)\b|(?:rue|avenue|boulevard|chemin|route)\s+\p{Lu})/gu;
-/** Every string in a page's JSON blocks (the i18n strings the page script shows, JSON-LD), or the raw text when a block doesn't parse. */
+/**
+ * Every string in a page's JSON blocks (the i18n strings the page script shows, JSON-LD), or the raw text when a block doesn't parse.
+ * Joined with " | ", not a space, so the end of one string and the start of the next ("Step 4", "Drive in") can't read as an address.
+ */
 const jsonText = (html: string) =>
   [...html.matchAll(/<script\b[^>]*application\/(?:ld\+)?json[^>]*>([\s\S]*?)<\/script>/g)]
     .map((m) => {
       const strings = (v: unknown): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : []);
       try {
-        return strings(JSON.parse(m[1])).join(" ");
+        return strings(JSON.parse(m[1])).join(" | ");
       } catch {
         return m[1];
       }
     })
-    .join(" ");
+    .join(" | ");
 
 assert.ok(existsSync(DIST), "dist/ is missing: run `npm run build` first");
 const pages = walk(DIST).filter((f) => f.endsWith(".html"));
