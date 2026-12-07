@@ -147,6 +147,28 @@ test("/book/ with JavaScript reads the query and starts at the first open step",
   await expect(page.locator("[data-reminders]")).not.toBeChecked();
 });
 
+// The Book button under a block names the block for screen readers ("Book this: N20", "Réserver ce service : N20",
+// "预约此项服务：N20"). The sheet's Model field gets the block name itself, whatever separator the language uses.
+for (const prefix of ["", "fr/", "zh-hans/", "zh-hk/"]) {
+  test(`a block's Book button fills Model with exactly the block name in ${prefix || "en/"}`, async ({ page }) => {
+    const sheet = page.locator("dialog[data-book-sheet]");
+    for (const slug of ["bmw-mini/", "carplay-retrofit/"]) {
+      await page.goto(prefix + slug);
+      const blocks = page.locator("li.svc-block");
+      const count = await blocks.count();
+      expect(count, slug).toBeGreaterThan(0);
+      for (let i = 0; i < count; i++) {
+        const name = (await blocks.nth(i).locator("h3").textContent())!.trim();
+        await blocks.nth(i).locator("a[data-book]").click();
+        await expect(sheet).toBeVisible();
+        await expect(sheet.locator("input[name=model]"), `${slug} block ${i}`).toHaveValue(name);
+        await sheet.locator("[data-close]").click();
+        await expect(sheet).toBeHidden();
+      }
+    }
+  });
+}
+
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 

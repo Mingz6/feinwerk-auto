@@ -55,7 +55,7 @@ const rows = ["price", "talk", "parts"] as const;
             <li class="tile tile-make">
               <a href={m.href}>
                 <Art name={m.art} />
-                <span class="tile-title">{t(`make.${m.key}` as Key).replace(/ ·/g, "\u00a0·")}</span>
+                <span class="tile-title">{t(`make.${m.key}` as Key)}</span>
                 <span class="tile-sub mono">{t(`make.${m.key}.sub` as Key)}</span>
               </a>
             </li>

@@ -12,9 +12,15 @@ type Vars = Record<string, string | number>;
 export const fill = (s: string, vars: Vars = {}): string =>
   s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? `{${k}}`));
 
+/** A no-break space before "·" and "–", so a phone wraps after the separator and never starts a line with it. */
+const bindSeparators = (s: string): string => s.replace(/[^\S\u00a0]+([·–])/g, "\u00a0$1");
+
+/** "8 h – 18 h", "$500 – $800": a range whose dash stays on the first line. */
+export const range = (from: string, to: string): string => `${from}\u00a0– ${to}`;
+
 export const useI18n = (locale: Locale) => {
   const dict = dictionaries[locale];
-  const t = (key: Key, vars?: Vars): string => fill(dict[key], vars);
+  const t = (key: Key, vars?: Vars): string => bindSeparators(fill(dict[key], vars));
   return { t, locale };
 };
 
@@ -31,6 +37,8 @@ export const clientStrings = (locale: Locale) => {
   const d = dictionaries[locale];
   return {
     lang: htmlLang[locale],
+    /** "Theme: Light", "Thème : Clair", "主题：浅色": the label and value separator of this language. */
+    sep: d["label.sep"],
     theme: { label: d["theme.label"], auto: d["theme.auto"], light: d["theme.light"], dark: d["theme.dark"] },
     status: {
       open: d["status.open"],

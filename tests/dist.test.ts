@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { gzipSync } from "node:zlib";
+import { attrValues, unescape as decode } from "../scripts/html-read.mjs";
 import { en } from "../src/i18n/en.ts";
 import { fr } from "../src/i18n/fr.ts";
 import { zhHans } from "../src/i18n/zh-hans.ts";
@@ -32,8 +33,10 @@ const strips: Record<string, string> = {
 
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : [join(dir, f)]));
-const decode = (s: string) =>
-  s.replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+const srcsetUrls = (html: string) => attrValues(html, "srcset").flatMap((v: string) => v.split(",").map((c) => c.trim().split(/\s+/)[0]));
+const cssUrls = (code: string) => [...code.matchAll(/url\(\s*["']?([^"')]*)/g)].map((m) => m[1]);
+// A North American number in any common format, with plain or no-break spaces and hyphens.
+const PHONE = /(?<!\d)(?:\+?1[\s.\-\u2011]?)?\(?\d{3}\)?[\s.\-\u2011]\d{3}[\s.\-\u2011]\d{4}(?!\d)/g;
 
 assert.ok(existsSync(DIST), "dist/ is missing: run `npm run build` first");
 const pages = walk(DIST).filter((f) => f.endsWith(".html"));
@@ -51,14 +54,17 @@ for (const file of pages) {
   const lang = html.match(/<html[^>]*\blang="([^"]+)"/)?.[1] ?? "";
 
   test(`${name}: noindex, nofollow`, () => {
-    assert.match(html, /<meta name="robots" content="noindex,\s*nofollow">/);
+    // Crawlers look for it in <head>; a copy in a comment or in <body> doesn't count.
+    const head = html.match(/<head>([\s\S]*?)<\/head>/)?.[1].replace(/<!--[\s\S]*?-->/g, "") ?? "";
+    assert.match(head, /<meta name="robots" content="noindex,\s*nofollow">/);
   });
 
   test(`${name}: Design concept aside before the header`, () => {
     const aside = html.match(/<aside\b[^>]*\bdata-concept\b[^>]*>([\s\S]*?)<\/aside>/);
     assert.ok(aside, "no concept <aside>");
     assert.ok(decode(aside[1]).includes(strips[lang]), `strip text for ${lang}`);
-    assert.ok(html.indexOf("data-concept") < html.indexOf("<header"), "the strip comes first");
+    // The element's own position: a [data-concept] rule in an inlined <style> would come first too.
+    assert.ok(aside.index! < html.indexOf("<header"), "the strip comes first");
   });
 
   test(`${name}: footer disclaimer in the page language`, () => {
@@ -77,12 +83,14 @@ for (const file of pages) {
   });
 
   test(`${name}: every root-relative URL is under ${BASE}`, () => {
-    const urls = [...html.matchAll(/\b(?:href|src|action|content)="(\/[^"]*)"/g)].map((m) => m[1]);
+    const attrs = [...html.matchAll(/\b(?:href|src|action|formaction|poster|content)="([^"]*)"/g)].map((m) => m[1]);
+    const urls = [...attrs, ...srcsetUrls(html), ...cssUrls(html)].filter((u) => u.startsWith("/"));
     assert.deepEqual(urls.filter((u) => !u.startsWith(BASE)), []);
   });
 
   test(`${name}: sample phone and address only`, () => {
-    for (const tel of html.matchAll(/href="tel:([^"]+)"/g)) assert.equal(tel[1], "+16045550148");
+    for (const tel of html.matchAll(/href="(?:tel|sms):([^"]+)"/g)) assert.equal(tel[1], "+16045550148");
+    for (const n of decode(html).matchAll(PHONE)) assert.equal(n[0].replace(/\D/g, "").slice(-10), "6045550148", n[0]);
     assert.ok(html.includes("88 Sample Way"));
   });
 }
@@ -125,6 +133,19 @@ for (const file of pages.filter((f) => SERVICE_SLUGS.some((s) => relative(DIST, 
     });
   });
 
+  // The fleet page has no blocks, so the block test above checks nothing there.
+  test(`${name}: every Book link on the page carries a known service`, () => {
+    const links = [...html.matchAll(/<a\b(?=[^>]*\sdata-book[\s>])[^>]*>/g)].map((m) => m[0]);
+    assert.ok(links.length > 0, "no Book link");
+    for (const a of links) {
+      const href = decode(attr(a, "href") ?? "");
+      assert.ok(href.startsWith(`${BASE}${name.match(/^(fr|zh-hans|zh-hk)\//)?.[0] ?? ""}book/?`), href);
+      const service = new URLSearchParams(href.split("?")[1]).get("service");
+      assert.ok(SERVICES.includes(service ?? ""), `service in ${href}`);
+      assert.equal(attr(a, "data-book-service"), service, href);
+    }
+  });
+
   test(`${name}: every price is labelled Sample`, () => {
     const prices = [...html.matchAll(/<p\b[^>]*\bdata-sample-price\b[^>]*>([\s\S]*?)<\/p>/g)];
     if (slug !== "fleet") assert.ok(prices.length > 0, "no prices");
@@ -132,8 +153,23 @@ for (const file of pages.filter((f) => SERVICE_SLUGS.some((s) => relative(DIST, 
   });
 }
 
+/** PNG, JPEG, GIF, WebP, BMP, ICO, TIFF, JPEG XL, AVIF or HEIC, from the file's first bytes. */
+const isImage = (file: string) => {
+  const head = readFileSync(file).toString("latin1", 0, 18);
+  return (
+    /^(\x89PNG|\xff\xd8\xff|GIF8|\x00\x00\x01\x00|II\*\x00|MM\x00\*|\xff\x0a|\x00\x00\x00\x0cJXL )/.test(head) ||
+    // A bitmap is "BM" plus a known DIB header size at byte 14, so a text file that starts with "BMW" isn't one.
+    /^BM[\s\S]{12}[\x0c\x28\x34\x38\x40\x6c\x7c]\x00\x00\x00/.test(head) ||
+    (head.startsWith("RIFF") && head.slice(8, 12) === "WEBP") ||
+    /^[\s\S]{4}ftyp(avi[fs]|hei[cxms]|hev[cx]|mif1|msf1)/.test(head)
+  );
+};
+
 test("no maker logo: only the favicon, touch icon and share cards are image files, and inline drawings carry no words or images", () => {
-  const images = walk(DIST).map((f) => relative(DIST, f).replaceAll("\\", "/")).filter((f) => /\.(svg|png|jpe?g|webp|avif|gif|ico)$/i.test(f));
+  // By extension and by content: a phone photo saved as .heic, .jfif or with no extension still shows in an <img>.
+  const images = walk(DIST)
+    .filter((f) => /\.(svgz?|a?png|jpe?g|jfif|pjpeg|webp|avif|gif|ico|bmp|tiff?|heic|heif|jxl)$/i.test(f) || isImage(f))
+    .map((f) => relative(DIST, f).replaceAll("\\", "/"));
   // A new image (Ming's photos) gets added here only after a look that badges and plates are blurred.
   // The share cards and touch icon are drawn by scripts/share-cards.mjs: type and line art only.
   assert.deepEqual(images.sort(), ["apple-touch-icon.png", "favicon.svg", "og/en.png", "og/fr.png", "og/zh-hans.png", "og/zh-hk.png"]);
@@ -145,20 +181,72 @@ test("no maker logo: only the favicon, touch icon and share cards are image file
       assert.match(svg[0], /^<svg\b[^>]*aria-hidden="true"/, `${file}: an <svg> that isn't decorative`);
       assert.doesNotMatch(svg[0], /<(image|use|foreignObject)\b/, `${file}: <svg> with an image`);
       // Drawings may number callouts or mark parking ("1", "P"); a word inside an <svg> could be a wordmark.
-      for (const tx of svg[0].matchAll(/<text\b[^>]*>([^<]*)<\/text>/g)) assert.match(tx[1], /^\s*[0-9A-Z]{1,2}\s*$/, `${file}: <text>${tx[1]}</text>`);
+      // The words inside a <tspan> or <textPath> count too.
+      for (const tx of svg[0].matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g)) assert.match(tx[1].replace(/<[^>]*>/g, ""), /^\s*[0-9A-Z]{1,2}\s*$/, `${file}: <text>${tx[1]}</text>`);
       assert.doesNotMatch(svg[0].match(/^<svg\b[^>]*>/)![0], maker, `${file}: ${svg[0].slice(0, 80)}`);
     }
+  }
+});
+
+// An image from elsewhere would dodge the file allowlist above; nothing else on the site loads from another host either.
+// Read the way a browser reads it: attribute values decoded, each rel token, @import, and the imports of every module.
+// Attributes are found by their own names and url() anywhere in the page, as the link check reads them (scripts/html-read.mjs).
+test("no page or stylesheet loads an image, script, font or style from another site", () => {
+  const LOADS = new Set(["stylesheet", "preload", "modulepreload", "icon", "apple-touch-icon", "manifest"]);
+  const cssImports = (code: string) => [...code.matchAll(/@import\s*["']([^"']*)/g)].map((m) => m[1]);
+  const css = (code: string) => [...cssUrls(code), ...cssImports(code)];
+  const imports = (code: string) => [...code.matchAll(/\b(?:import|export)\s*(?:[\w$*{}\s,]*?from\s*)?\(?\s*["'`]([^"'`]*)["'`]/g)].map((m) => m[1]);
+  for (const file of walk(DIST).filter((f) => /\.(html|css|m?js)$/.test(f))) {
+    const code = readFileSync(file, "utf8");
+    let loads: string[];
+    if (file.endsWith(".css")) loads = css(code);
+    else if (!file.endsWith(".html")) loads = imports(code);
+    else {
+      const rels = (tag: string) => (attr(tag, "rel") ?? "").toLowerCase().split(/\s+/);
+      const links = [...code.matchAll(/<link\b[^>]*>/g)].filter((m) => rels(m[0]).some((r) => LOADS.has(r))).flatMap((m) => attrValues(m[0], "href"));
+      const styles = [...code.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]);
+      const scripts = [...code.matchAll(/<script\b(?![^>]*\bsrc=)(?![^>]*application\/(?:ld\+)?json)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+      loads = [
+        ...attrValues(code, "src", "poster"),
+        ...srcsetUrls(code),
+        // <style> blocks, scripts, style="" and an SVG fill, with url(&quot;...&quot;) decoded to url("...").
+        ...cssUrls(decode(code)),
+        ...styles.flatMap(cssImports),
+        ...scripts.flatMap(imports),
+        ...links,
+      ];
+    }
+    assert.deepEqual(loads.filter((u) => /^(https?:)?\/\//i.test(u)), [], relative(DIST, file));
   }
 });
 
 test("no 'authorized' or 'dealer' wording on any page, in any language", () => {
   const words = /\b(authori[sz]ed|authori[sz]ation|dealers?|dealerships?|franchised?)\b|concessionnaire|agréé|autoris|(?<![A-Za-z0-9])4S(?![A-Za-z0-9])|经销|經銷|授权|授權|特约|特約|代理/i;
   for (const file of pages) {
-    const html = readFileSync(file, "utf8").replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "");
+    const raw = readFileSync(file, "utf8");
+    const html = raw.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "");
     const visible = decode(html.replace(/<[^>]*>/g, " "));
     const attrs = [...html.matchAll(/\s(?:content|alt|title|aria-label)="([^"]*)"/g)].map((m) => decode(m[1])).join(" ");
-    const hit = `${visible} ${attrs}`.match(words);
+    // The page script puts the strings of its JSON blocks on screen (status chip, theme menu).
+    const json = [...raw.matchAll(/<script\b[^>]*application\/json[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join(" ");
+    // A numeric entity or a soft hyphen splits the word in the source, not on screen.
+    const all = `${visible} ${attrs} ${json}`
+      .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+      .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d))
+      .replace(/&shy;|[\u00ad\u200b-\u200d\u2060\ufeff]/g, "");
+    const hit = all.match(words);
     assert.equal(hit, null, `${relative(DIST, file)}: "${hit?.[0]}"`);
+  }
+});
+
+test("no page, stylesheet or script embeds an image as a data: URL", () => {
+  for (const file of walk(DIST).filter((f) => /\.(html|css|js)$/.test(f))) assert.doesNotMatch(readFileSync(file, "utf8"), /data:image\//i, relative(DIST, file));
+});
+
+test("no email address on any page but a reserved example domain: the demo has no mailbox", () => {
+  for (const file of pages) {
+    const emails = [...decode(readFileSync(file, "utf8")).matchAll(/[\w.+-]+@([a-z][\w-]*(?:\.[\w-]+)+)/gi)]; // a letter first, so "shop@2x.png" is no address
+    assert.deepEqual(emails.filter((m) => !/(^|\.)(example(\.(com|org|net))?|test|invalid)$/i.test(m[1])).map((m) => m[0]), [], relative(DIST, file));
   }
 });
 
@@ -171,7 +259,7 @@ const moduleFiles = (src: string, seen = new Set<string>()): Set<string> => {
   if (seen.has(file)) return seen;
   seen.add(file);
   const code = readFileSync(file, "utf8");
-  for (const m of code.matchAll(/(?:from|import)\s*["'](\.{1,2}\/[^"']+\.js)["']/g)) moduleFiles(join(BASE, relative(DIST, join(file, "..", m[1]))), seen);
+  for (const m of code.matchAll(/(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+\.js)["']/g)) moduleFiles(join(BASE, relative(DIST, join(file, "..", m[1]))), seen);
   return seen;
 };
 const pageJs = (html: string) => {
@@ -355,6 +443,51 @@ test("the 3 廣東話 posts are written Cantonese in Traditional characters, wit
   }
 });
 
+// The posts' rules above, on every French and Chinese page, screen-reader text included (docs/decisions.md, French spacing).
+// Attribute text counts where a person reads it: aria-label, aria-description, title, alt and placeholder, and the content
+// of the metas a share card or a search result shows (PROSE_META). Left out as machine values: every other meta (robots,
+// viewport, theme-color, og:url, og:image, og:locale, og:type, twitter:card, any http-equiv such as a CSP), and URLs.
+// Text in an element marked with another language (lang="en" on a French page, or on an ancestor) follows its own rules.
+const PROSE_META = new Set(["description", "og:title", "og:description", "og:image:alt", "og:site_name", "twitter:title", "twitter:description", "twitter:image:alt"]);
+test("French and Chinese punctuation on every page, hidden labels and attribute text included", () => {
+  const READ = ["aria-label", "aria-description", "title", "alt", "placeholder"];
+  // Comments, scripts and styles go, and each element in another language up to its first closing tag of that name,
+  // which is never past the element's own end (a nested one of the same name ends it early, so more is checked, not less).
+  const code = (html: string, lang: string) =>
+    html
+      .replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>/g, "")
+      .replace(new RegExp(`<([a-z][\\w-]*)\\b[^>]*?\\slang="(?!${lang})[^"]*"[^>]*?(?:\\/>|>(?:[\\s\\S]*?<\\/\\1>)?)`, "gi"), "");
+  const noUrls = (t: string) => t.replace(/\b[a-z][a-z\d+.-]*:\/\/[^\s"'<>]*/gi, "");
+  const strip = (html: string) => decode(html.replace(/<[^>]*>/g, ""));
+  const attrs = (html: string) =>
+    [...html.matchAll(/<([a-z][\w-]*)(?:[^>"']|"[^"]*"|'[^']*')*>/gi)].flatMap(([tag, element]) => {
+      const kind = element.toLowerCase() === "meta" ? attrValues(tag, "name", "property")[0] : undefined;
+      const read = PROSE_META.has(kind) ? [...READ, "content"] : READ;
+      return read.flatMap((a) => attrValues(tag, a).map((text: string) => ({ where: kind && a === "content" ? kind : a, text })));
+    });
+  const near = (t: string, re: RegExp) => {
+    const m = re.exec(t);
+    return m && t.slice(Math.max(0, m.index - 24), m.index + 8);
+  };
+  for (const file of pages) {
+    const name = relative(DIST, file).replaceAll("\\", "/");
+    const lang = name.startsWith("fr/") ? "fr" : name.startsWith("zh-") ? "zh" : null;
+    if (!lang) continue;
+    const html = code(readFileSync(file, "utf8"), lang);
+    for (const { where, text } of [{ where: "text", text: strip(html) }, ...attrs(html)]) {
+      const t = noUrls(text);
+      if (lang === "fr") {
+        assert.equal(near(t, /[ \t\r\n][:%»]|«[ \t\r\n]/), null, `${name} (${where}): a breakable space in French typography`);
+        // An attribute has no markup to glue two words together, so a colon with a letter or digit right after it is
+        // notation there (hh:mm, 16:9); in prose a colon is followed by a space. Page text keeps the stricter rule.
+        const colon = where === "text" ? /[^\s\u00a0\u202f]:(?!\/\/|\d)/ : /[^\s\u00a0\u202f]:(?![\p{L}\p{N}/])/u;
+        assert.equal(near(t, colon), null, `${name} (${where}): a colon with no no-break space before it`);
+      }
+      if (lang === "zh") assert.equal(near(t, /\p{Script=Han}[,.:;?!()]|[,:;?!(]\p{Script=Han}/u), null, `${name} (${where}): half-width punctuation next to Chinese`);
+    }
+  }
+});
+
 test("every page but the 404 links its 4 language versions and x-default, and each target exists", () => {
   const SITE = "https://mingz6.github.io/feinwerk-auto/";
   const prefixes = { en: "", fr: "fr/", "zh-Hans": "zh-hans/", "zh-HK": "zh-hk/", "x-default": "" } as const;
@@ -402,4 +535,28 @@ test("share and icons: every page has the SVG favicon, the 180x180 touch icon an
     assert.match(html, /<meta property="og:image:alt" content="[^"]{10,}">/, file);
     assert.match(html, /<meta name="twitter:card" content="summary_large_image">/, file);
   }
+});
+
+// A phone may wrap at an ordinary space. Before "·" or "–" that space must be a no-break one, so the line
+// ends "Mercedes-Benz ·" or "8:00 a.m. –" and the next one never starts with the separator.
+const breaksBefore = (s: string, sep: string) => new RegExp(`[^\\S\\u00a0]${sep}`).test(s);
+const nbsp = (s: string) => decode(s.replace(/&nbsp;|&#160;|&#xa0;/gi, " "));
+const inner = (html: string, open: RegExp) => [...html.matchAll(open)].map((m) => nbsp(m[1].replace(/<[^>]*>/g, "")));
+
+test("make names, specs, hours and price ranges never start a phone line with · or –", () => {
+  const bad: string[] = [];
+  for (const file of pages) {
+    const html = readFileSync(file, "utf8");
+    const name = relative(DIST, file);
+    const labels = [
+      ...inner(html, /<label class="choice">[\s\S]*?<span>([\s\S]*?)<\/span>/g),
+      ...inner(html, /<span class="tile-title">([\s\S]*?)<\/span>/g),
+      ...inner(html, /<p class="svc-spec mono">([\s\S]*?)<\/p>/g),
+    ];
+    for (const s of labels) if (breaksBefore(s, "·")) bad.push(`${name}: ${s}`);
+    const body = nbsp(html.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "").replace(/<[^>]*>/g, ""));
+    // A range: a dash between two times or prices ("8 h – 18 h", "$500 – $800", "上午8:00 – 下午6:00").
+    for (const m of body.matchAll(/\S{1,12}[^\S ]+–\s*[$\d上下][^\s<]{0,8}/g)) bad.push(`${name}: ${m[0]}`);
+  }
+  assert.deepEqual([...new Set(bad)].slice(0, 12), [], `${bad.length} separators can start a line`);
 });
