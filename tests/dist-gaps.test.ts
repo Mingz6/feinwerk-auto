@@ -134,6 +134,11 @@ for (const [name, pattern, fault] of faults) {
 // Changes that are no fault: the same checks must still pass with them.
 const harmless: [name: string, pattern: string | null, change: Fault][] = [
   ["the page module lazy-loads a chunk by a path worked out at run time", BUDGET, (d) => edit(d, pageModule(d), /$/, ';const n="x";if(location.hash==="#x")import(`./${n}.js`);')],
+  [
+    "an inline module with an old import left in a comment",
+    BUDGET,
+    beforeBodyEnd('<script type="module">\n// was: import "/feinwerk-auto/_astro/old.js";\n/* and before that: import "/feinwerk-auto/_astro/older.js" */\ndocument.documentElement.dataset.ready = "1";\n</script>'),
+  ],
 ];
 
 for (const [name, pattern, change] of harmless) {
