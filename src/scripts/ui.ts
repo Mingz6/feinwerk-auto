@@ -34,7 +34,7 @@ const theme = () => {
   const read = (): Mode => (root.dataset.theme === "light" || root.dataset.theme === "dark" ? root.dataset.theme : "auto");
 
   const paint = (mode: Mode) => {
-    btn.setAttribute("aria-label", `${strings.theme.label}: ${strings.theme[mode]}`);
+    btn.setAttribute("aria-label", `${strings.theme.label}${strings.sep}${strings.theme[mode]}`);
     document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => {
       const own = m.media.includes("dark") ? "dark" : "light";
       m.content = THEME_COLOR[mode === "auto" ? own : mode];

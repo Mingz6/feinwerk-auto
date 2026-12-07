@@ -37,6 +37,8 @@ export const clientStrings = (locale: Locale) => {
   const d = dictionaries[locale];
   return {
     lang: htmlLang[locale],
+    /** "Theme: Light", "Thème : Clair", "主题：浅色": the label and value separator of this language. */
+    sep: d["label.sep"],
     theme: { label: d["theme.label"], auto: d["theme.auto"], light: d["theme.light"], dark: d["theme.dark"] },
     status: {
       open: d["status.open"],

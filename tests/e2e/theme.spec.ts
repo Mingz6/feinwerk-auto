@@ -1,4 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { fr } from "../../src/i18n/fr.ts";
+import { zhHans } from "../../src/i18n/zh-hans.ts";
+import { zhHk } from "../../src/i18n/zh-hk.ts";
 
 // Computed --bg from src/styles/tokens.css (#F9FAFC / #0C1015).
 const BG = { light: "oklch(0.985 0.003 260)", dark: "oklch(0.17 0.012 260)" };
@@ -40,6 +43,22 @@ test("the button cycles Auto, Light, Dark and back to Auto", async ({ page }) =>
   await expect(btn).toHaveAttribute("aria-label", "Theme: Auto");
   expect([await theme(page), await stored(page)]).toEqual(["auto", null]);
 });
+
+// French puts a no-break space before the colon and Chinese uses a full-width one, as the language menu does,
+// both in the label the page is built with and in the one the script writes after each click.
+for (const [prefix, d] of [["fr/", fr], ["zh-hans/", zhHans], ["zh-hk/", zhHk]] as const) {
+  test(`the button's label uses ${prefix}'s own separator, before and after a click`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto(prefix);
+    const btn = page.locator("[data-theme-toggle]");
+    const label = (mode: "auto" | "light" | "dark") => `${d["theme.label"]}${d["label.sep"]}${d[`theme.${mode}`]}`;
+    await expect(btn).toHaveAttribute("aria-label", label("auto"));
+    for (const mode of ["light", "dark", "auto"] as const) {
+      await btn.click();
+      await expect(btn).toHaveAttribute("aria-label", label(mode));
+    }
+  });
+}
 
 test("Auto follows the system setting", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
