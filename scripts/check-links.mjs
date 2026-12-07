@@ -4,6 +4,7 @@
 // so a wrong-case path or a ../ that climbs out of dist must fail here too, on a Mac as on CI.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { attrValues } from "./html-read.mjs";
 
 const DIST = "dist";
 const BASE = "/feinwerk-auto/";
@@ -19,8 +20,8 @@ const files = new Set(walk(DIST));
 const pages = [...files].filter((f) => f.endsWith(".html"));
 // An empty dist passes every link vacuously; it happens mid-build and after a failed one.
 if (!pages.length) fail("dist/ has no HTML pages: run `npm run build` first, or wait for the one running");
-// An id inside <!-- --> is no target: a browser never builds that element.
-const idsIn = (html) => new Set([...html.replace(/<!--[\s\S]*?-->/g, "").matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+// An id inside <!-- --> is no target: a browser never builds that element. An id decodes like the href that names it.
+const idsIn = (html) => new Set(attrValues(html.replace(/<!--[\s\S]*?-->/g, ""), "id"));
 const ids = new Map(pages.map((p) => [p, idsIn(readFileSync(p, "utf8"))]));
 
 const decode = (s) => {

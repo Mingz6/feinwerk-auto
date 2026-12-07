@@ -123,6 +123,24 @@ test("a url() or a link in an attribute is read after its entities are decoded",
   assert.match(svg.out, /index\.html: #nogradient has no #nogradient/);
 });
 
+// An id is an attribute value too: Astro writes & as &amp; and ' as &#39;, so the id and the link to it decode alike.
+test("a link to an id written with an entity finds it, as a browser does", () => {
+  for (const body of [
+    '<p id="parts&amp;labour">p</p><a href="#parts&amp;labour">p</a>',
+    '<p id="o&#39;brien">o</p><a href="#o&#39;brien">o</a>',
+    "<p id=\"o'brien\">o</p><a href=\"#o&#39;brien\">o</a>",
+    '<p id="o&#39;brien">o</p><a href="/feinwerk-auto/#o&#39;brien">o</a>',
+    '<p id="o&#39;brien">o</p><a href="https://mingz6.github.io/feinwerk-auto/#o&#39;brien">o</a>',
+    '<svg aria-hidden="true"><defs><linearGradient id="a&amp;b"></linearGradient></defs><rect fill="url(#a&amp;b)"></rect></svg>',
+  ]) {
+    const r = site(body);
+    assert.equal(r.status, 0, `${body}\n${r.out}`);
+  }
+  const r = site('<p id="parts&amp;labour">p</p><a href="#parts-labour">p</a>');
+  assert.equal(r.status, 1);
+  assert.match(r.out, /#parts-labour has no #parts-labour/);
+});
+
 test("an empty or missing dist fails with the reason, not a pass or a stack trace", () => {
   for (const files of [{ "dist/.keep": "" }, { "dist/_astro/a.js": "" }, { "README.md": "" }] as Record<string, string>[]) {
     const r = check(files);
