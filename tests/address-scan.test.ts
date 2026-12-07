@@ -1,0 +1,90 @@
+// The address scan (tests/address-scan.ts) against ordinary site copy, which must pass, and real addresses, which it must catch.
+// Each line is a piece of page HTML, scanned on its own. Copy that trips the scan, or an address that gets past it, becomes a line here.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { addressesIn, SAMPLE_STREET } from "./address-scan.ts";
+
+const real = (html: string) => addressesIn(html).filter((s) => s !== SAMPLE_STREET);
+
+/** Ordinary workshop copy in English, French and Chinese, in the site's own markup where it has one: none of it is an address. */
+const MUST_PASS = [
+  // Found by the review of the R248 merge: each of these failed the scan.
+  "<p>Choose from 4 Drive modes: Comfort, Sport and Eco.</p>",
+  "<p>We replace the 5 Way valve on the Airmatic block.</p>",
+  "<p>Every 4 Wheel Drive system gets a transfer case check.</p>",
+  "<p>Book a 30 Minute Test Drive after the repair.</p>",
+  "<p>The 2 Dr Coupe and the 4 Dr Sedan share the B58.</p>",
+  '<p class="review-meta"><span class="vh">5 out of 5</span><time class="mono" datetime="2026-10-14">Oct 14, 2026</time></p><blockquote><p>Way faster than I expected.</p></blockquote>',
+  '<p class="post-meta mono"><time datetime="2026-10-28">Oct 28, 2026</time></p><h3><a href="/feinwerk-auto/blog/road-salt/">Road salt and your brakes</a></h3>',
+  '<li class="card step"><span class="step-n mono">02</span><h3>Drive in, or drop the keys</h3></li>',
+  "<h3>Entrance, step 2</h3><p>Drive in through bay door 2. Four customer spots are marked next to the office door.</p>",
+  "<p>Étape 4 Drive-in sans rendez-vous.</p>",
+  "<p>Prenez la 1 route Panoramique vers Whistler.</p>",
+  "<p>4 Wheel Drive 四驱系统检查</p>",
+  "<p>Step 2 Drive in through bay door 2.</p>",
+  "<h3>2026 Road Trip Checklist</h3>",
+  "<h3>5 Highway Driving Tips for Winter</h3>",
+  "<p>Open Mon to Sat 8:00 Drive-in welcome.</p>",
+  "<p>2.0 Drive-E engine on the Volvo XC60</p>",
+  "<p>The 1 Place in Vancouver for DSG service</p>",
+  "<p>Our 2 Lane drive-through bay</p>",
+  "<p>Pick up at 5 Court side spots by the office</p>",
+  "<p>2 St. Christopher medals left in the lounge</p>",
+  "<p>Mercedes 9G-Tronic: 9 Speed Drive with paddles</p>",
+  // Passed before the review and must keep passing.
+  "<p>24 Hours of Le Mans. 911 Carrera. A4 Avant. N20 B48. 225/45 R17. V8 5W30. M3 4G1.</p>",
+  "<p>BMW xDrive and sDrive: we service both.</p>",
+  "<p>Front pads and rotors $412. Labour rate $165 an hour (sample).</p>",
+  "<p>Monday 8:00 a.m. – 6:00 p.m. Saturday 9:00 a.m. – 3:00 p.m.</p>",
+  "<p>Les 24 Heures du Mans. Pneus 225/45 R17, huile 5W30, moteur V8.</p>",
+  "<p>勒芒 24 小时耐力赛。适用 A4 Avant 和 911 Carrera。轮胎 225/45 R17。</p>",
+];
+
+/** A real address or postal code, alone or beside the sample one: each line must give a match other than the sample. */
+const MUST_FAIL = [
+  // The faults tests/dist-gaps.test.ts plants into a copy of dist.
+  "<footer><p>Visit 2150 W Broadway, Vancouver, BC</p></footer>",
+  "<p>Vancouver, BC V6K 2E9</p>",
+  "<p>1234, rue Main, Vancouver</p>",
+  '<script type="application/ld+json">{"@context":"https://schema.org","@type":"AutoRepair","address":{"@type":"PostalAddress","streetAddress":"2150 W Broadway","addressLocality":"Vancouver","postalCode":"V6K 2E9"}}</script>',
+  '<abbr title="2150 W Broadway">Shop</abbr>',
+  "<p>88 Sample Way, Vancouver, BC V6K 2E9</p>",
+  // Address forms a real one would take.
+  "<p>1500 West Georgia St</p>",
+  "<p>200 Burrard Street, Vancouver</p>",
+  "<p>123 Main St.</p>",
+  "<p>8500 Granville St</p>",
+  "<p>4567 Kingsway, Burnaby</p>",
+  "<p>2150 West Broadway</p>",
+  "<p>2150 W. Broadway</p>",
+  "<p>#5-2150 W Broadway</p>",
+  "<p>1055 Canada Place</p>",
+  "<p>1800 Marine Drive, North Vancouver</p>",
+  "<p>12345 King George Blvd, Surrey</p>",
+  "<p>6551 No. 3 Rd, Richmond</p>",
+  "<p>1234 Commercial Dr</p>",
+  "<p>V6K2E9</p>",
+  "<p>V6K-2E9</p>",
+  "<p>1234 rue Sainte-Catherine Ouest, Montréal</p>",
+  "<p>1234, boulevard Saint-Laurent</p>",
+];
+
+/** The sample address, however a page spaces it: the scan finds it, and only it. */
+const SAMPLE_FORMS = [
+  "<p>88 Sample Way, Vancouver, BC</p>",
+  "<dd>88&nbsp;Sample&nbsp;Way, Vancouver, BC</dd>",
+  "<p>88 <strong>Sample</strong> Way</p>",
+  "<p>88, Sample Way, Vancouver (C.-B.)</p>",
+];
+
+test("ordinary copy reads as no address", () => {
+  assert.deepEqual(MUST_PASS.map((html) => ({ html, found: real(html) })).filter((r) => r.found.length), []);
+});
+
+test("a real address or postal code is caught", () => {
+  assert.deepEqual(MUST_FAIL.filter((html) => !real(html).length), []);
+});
+
+test("the sample address is found as the sample, however it is spaced", () => {
+  assert.deepEqual(SAMPLE_FORMS.map((html) => ({ html, found: addressesIn(html) })).filter((r) => r.found.join() !== SAMPLE_STREET), []);
+});

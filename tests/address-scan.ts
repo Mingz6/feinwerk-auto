@@ -1,35 +1,49 @@
 // What the demo-safety check reads as an address on a built page (tests/dist.test.ts, "sample phone and address only").
 // Kept on its own so tests/address-scan.test.ts can run text that must pass and text that must fail against it without a build.
-import { unescape as decode } from "../scripts/html-read.mjs";
+import { attrValues, unescape as decode } from "../scripts/html-read.mjs";
 
 /** The made-up street address the site shows. It has no postal code, so any postal code on a page is a real one. */
 export const SAMPLE_STREET = "88 Sample Way";
 
 const POSTAL_CODE = /\b[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d\b/g;
-// "2150 W Broadway", "1500 West Georgia St", "1234, rue Main": a number, then a street name with its type.
-const STREET_ADDRESS =
-  /\b\d{1,5}[A-Z]?,?\s+(?:(?:[NSEW]\.?\s+)?(?:\p{Lu}[\p{L}'.-]*\s+){0,3}(?:St|Street|Ave|Avenue|Way|Rd|Road|Blvd|Boulevard|Dr|Drive|Hwy|Highway|Cres|Crescent|Pl|Place|Ln|Lane|Ct|Court|Broadway|Kingsway)\b|(?:rue|avenue|boulevard|chemin|route)\s+\p{Lu})/gu;
+const DIRECTION = String.raw`(?:[NSEW]\.?|North|South|East|West)\s+`;
+// A street's own name: a capitalized word, or Richmond's "No. 3".
+const NAME = String.raw`(?:\p{Lu}[\p{L}'.-]*|No\.\s?\d{1,2})\s+`;
+const TYPE = "St|Street|Ave|Avenue|Way|Rd|Road|Blvd|Boulevard|Dr|Drive|Hwy|Highway|Cres|Crescent|Pl|Place|Ln|Lane|Ct|Court";
+// "2150 W Broadway", "1500 West Georgia St", "1234, rue Main": a number, then a street name, then its type.
+// The name is what keeps "4 Drive modes" and "5 Way valve" out; "4 Wheel Drive", "Test Drive" and "9 Speed Drive" are no streets.
+// Broadway and Kingsway are addresses with no type. French "route" is left out: "la 1 route Panoramique" is copy, not an address.
+const STREET_ADDRESS = new RegExp(
+  String.raw`\b\d{1,5}[A-Z]?,?\s+(?:(?:${DIRECTION})?(?:${NAME}){1,3}(?<!\b(?:Wheel|Test|Speed)\s+)(?:${TYPE})\b|(?:${DIRECTION})?(?:Broadway|Kingsway)\b|(?:rue|avenue|boulevard|chemin)\s+\p{Lu})`,
+  "gu",
+);
+
+/** Every string in a page's JSON blocks (the i18n strings the page script shows, JSON-LD), or the raw text when a block doesn't parse. */
+const jsonStrings = (html: string) =>
+  [...html.matchAll(/<script\b[^>]*application\/(?:ld\+)?json[^>]*>([\s\S]*?)<\/script>/g)].flatMap((m) => {
+    const strings = (v: unknown): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : []);
+    try {
+      return strings(JSON.parse(m[1]));
+    } catch {
+      return [m[1]];
+    }
+  });
+
+// Phrasing tags join text as a browser shows it ("88 <b>Sample</b> Way"). Any other tag ends a run of text,
+// so a date in one element doesn't run into the heading or the review after it ("Oct 28, 2026" + "Road salt…").
+const PHRASING = new Set(["a", "abbr", "b", "bdi", "bdo", "cite", "code", "data", "dfn", "em", "i", "kbd", "mark", "q", "s", "samp", "small", "span", "strong", "sub", "sup", "time", "u", "var", "wbr"]);
 
 /**
- * Every string in a page's JSON blocks (the i18n strings the page script shows, JSON-LD), or the raw text when a block doesn't parse.
- * Joined with " | ", not a space, so the end of one string and the start of the next ("Step 4", "Drive in") can't read as an address.
+ * Every postal code and street address a person or a search engine reads on a page, the sample one included:
+ * its text, the text attributes and the strings of its JSON blocks. Each run of text, each attribute value and
+ * each JSON string is read on its own (joined with " | ", which no pattern crosses), and any run of spaces,
+ * no-break ones included, reads as one space.
  */
-const jsonText = (html: string) =>
-  [...html.matchAll(/<script\b[^>]*application\/(?:ld\+)?json[^>]*>([\s\S]*?)<\/script>/g)]
-    .map((m) => {
-      const strings = (v: unknown): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : []);
-      try {
-        return strings(JSON.parse(m[1])).join(" | ");
-      } catch {
-        return m[1];
-      }
-    })
-    .join(" | ");
-
-/** Every postal code and street address in a page's text, attributes and JSON blocks, the sample one included. */
 export const addressesIn = (html: string): string[] => {
   // Script blocks go, but not their JSON: a JSON-LD address is what a search engine reads.
   const shown = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "");
-  const words = `${decode(shown.replace(/<[^>]*>/g, " "))} ${[...shown.matchAll(/\s(?:content|alt|title|aria-label)="([^"]*)"/g)].map((m) => decode(m[1])).join(" ")} ${jsonText(html)}`;
-  return [...words.matchAll(POSTAL_CODE), ...words.matchAll(STREET_ADDRESS)].map((m) => m[0]);
+  const text = decode(shown.replace(/<\/?([a-z][\w-]*)[^>]*>|<[^>]*>/gi, (_, tag?: string) => (tag && PHRASING.has(tag.toLowerCase()) ? " " : " | ")));
+  const read = [text, ...attrValues(shown, "content", "alt", "title", "aria-label"), ...jsonStrings(html)].join(" | ").replace(/\s+/g, " ");
+  // "88, Sample Way" is how a French page may write the sample: the comma after the number is no part of the street.
+  return [...read.matchAll(POSTAL_CODE), ...read.matchAll(STREET_ADDRESS)].map((m) => m[0].replace(/^(\d+[A-Z]?),/, "$1"));
 };

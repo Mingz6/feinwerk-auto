@@ -94,8 +94,11 @@ for (const file of pages) {
     for (const tel of html.matchAll(/href="(?:tel|sms):([^"]+)"/g)) assert.equal(tel[1], "+16045550148");
     for (const n of decode(html).matchAll(PHONE)) assert.equal(n[0].replace(/\D/g, "").slice(-10), "6045550148", n[0]);
     assert.ok(html.includes("88 Sample Way"));
-    // Any postal code or other street address on a page is a real one (tests/address-scan.ts).
-    assert.deepEqual(addressesIn(html).filter((s) => s !== SAMPLE_STREET), [], "a postal code or a street address other than the sample one");
+    // Any postal code or other street address on a page is a real one (tests/address-scan.ts). The sample is on every
+    // page, so a scan that stops finding it has stopped reading the page.
+    const found = addressesIn(html);
+    assert.ok(found.includes(SAMPLE_STREET), "the address scan finds the sample address");
+    assert.deepEqual(found.filter((s) => s !== SAMPLE_STREET), [], "a postal code or a street address other than the sample one");
   });
 }
 
