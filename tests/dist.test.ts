@@ -190,11 +190,31 @@ test("no maker logo: only the favicon, touch icon and share cards are image file
 });
 
 // An image from elsewhere would dodge the file allowlist above; nothing else on the site loads from another host either.
+// Read the way a browser reads it: attribute values decoded, each rel token, @import, and the imports of every module.
 test("no page or stylesheet loads an image, script, font or style from another site", () => {
-  for (const file of walk(DIST).filter((f) => /\.(html|css)$/.test(f))) {
+  const LOADS = new Set(["stylesheet", "preload", "modulepreload", "icon", "apple-touch-icon", "manifest"]);
+  const css = (code: string) => [...cssUrls(code), ...[...code.matchAll(/@import\s+["']([^"']*)/g)].map((m) => m[1])];
+  const imports = (code: string) => [...code.matchAll(/\b(?:import|export)\s*(?:[\w$*{}\s,]*?from\s*)?\(?\s*["'`]([^"'`]*)["'`]/g)].map((m) => m[1]);
+  for (const file of walk(DIST).filter((f) => /\.(html|css|m?js)$/.test(f))) {
     const code = readFileSync(file, "utf8");
-    const links = [...code.matchAll(/<link\b[^>]*\brel="(?:stylesheet|preload|modulepreload|icon|apple-touch-icon|manifest)"[^>]*>/g)].map((m) => attr(m[0], "href") ?? "");
-    const loads = [...[...code.matchAll(/\s(?:src|poster)="([^"]*)"/g)].map((m) => m[1]), ...srcsetUrls(code), ...cssUrls(code), ...links];
+    let loads: string[];
+    if (file.endsWith(".css")) loads = css(code);
+    else if (!file.endsWith(".html")) loads = imports(code);
+    else {
+      const attrs = [...code.matchAll(/\s([\w:-]+)="([^"]*)"/g)].map((m) => [m[1].toLowerCase(), decode(m[2])]);
+      const rels = (tag: string) => (attr(tag, "rel") ?? "").toLowerCase().split(/\s+/);
+      const links = [...code.matchAll(/<link\b[^>]*>/g)].filter((m) => rels(m[0]).some((r) => LOADS.has(r))).map((m) => decode(attr(m[0], "href") ?? ""));
+      const styles = [...code.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]);
+      const scripts = [...code.matchAll(/<script\b(?![^>]*\bsrc=)(?![^>]*application\/(?:ld\+)?json)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+      loads = [
+        ...attrs.filter(([name]) => name === "src" || name === "poster").map(([, value]) => value),
+        ...attrs.filter(([name]) => name === "srcset").flatMap(([, value]) => srcsetUrls(` srcset="${value}"`)),
+        ...attrs.flatMap(([, value]) => cssUrls(value)),
+        ...styles.flatMap(css),
+        ...scripts.flatMap(imports),
+        ...links,
+      ];
+    }
     assert.deepEqual(loads.filter((u) => /^(https?:)?\/\//i.test(u)), [], relative(DIST, file));
   }
 });

@@ -40,6 +40,11 @@ const lazyChunk: Fault = (dist) => {
   writeFileSync(join(dist, "_astro", "lazy.js"), `export const x = "${randomBytes(24 * 1024).toString("base64")}";`);
   edit(dist, module, /$/, ';import("./lazy.js");');
 };
+/** Add `code` to the end of the page module, or to the start of the stylesheet. */
+const intoAsset = (ext: "js" | "css", code: string): Fault => (dist) => {
+  const file = readFileSync(join(dist, "index.html"), "utf8").match(new RegExp(`"/feinwerk-auto/(_astro/[^"]+\\.${ext})"`))![1];
+  edit(dist, file, ext === "js" ? /$/ : /^/, ext === "js" ? `;${code}` : code);
+};
 
 const HOME = "^index\\.html: ";
 const faults: [name: string, pattern: string, fault: Fault][] = [
@@ -47,6 +52,13 @@ const faults: [name: string, pattern: string, fault: Fault][] = [
   ["an image from another site", "from another site", intoHome('<img src="https://cdn.example.com/a.png" alt="">')],
   ["a srcset image from another site", "from another site", intoHome('<img src="/feinwerk-auto/favicon.svg" srcset="https://cdn.example.com/a.png 2x" alt="">')],
   ["a CSS background from another site", "from another site", intoHead("<style>.x{background:url(https://cdn.example.com/a.png)}</style>")],
+  ["a style attribute background from another site, its quotes escaped", "from another site", intoHome('<div style="background:url(&quot;https://cdn.example.com/a.png&quot;)"></div>')],
+  ["an @import from another site in a <style> block", "from another site", intoHead('<style>@import "https://fonts.example.com/css";</style>')],
+  ["an @import from another site in the stylesheet", "from another site", intoAsset("css", "@import 'https://fonts.example.com/css';")],
+  ["a 'shortcut icon' from another site", "from another site", intoHead('<link rel="shortcut icon" href="https://cdn.example.com/f.ico">')],
+  ["an inline module import from another site", "from another site", intoHead('<script type="module">import "https://cdn.example.com/x.js";</script>')],
+  ["an inline module import of a name from another site", "from another site", intoHead('<script type="module">import { a } from "https://cdn.example.com/x.js"; a();</script>')],
+  ["a dynamic import from another site in the page module", "from another site", intoAsset("js", 'import("https://cdn.example.com/x.js")')],
   ["a srcset outside the base path", `${HOME}every root-relative URL`, intoHome('<img src="/feinwerk-auto/favicon.svg" srcset="/other-site/a.png 2x" alt="">')],
   ["a formaction outside the base path", `${HOME}every root-relative URL`, intoHome('<form method="dialog"><button formaction="/other-site/">x</button></form>')],
   ["a font URL outside the base path", `${HOME}every root-relative URL`, intoHead('<style>@font-face{font-family:x;src:url("/other-site/f.woff2")}</style>')],
