@@ -141,6 +141,20 @@ test("a link to an id written with an entity finds it, as a browser does", () =>
   assert.match(r.out, /#parts-labour has no #parts-labour/);
 });
 
+// Decoding attribute values must not read less than the check did before it: links are still found by their own
+// names, so a stray `x="` can't swallow one, and url() is still read anywhere in the file, scripts included.
+test("a link after a stray x=\" in text or a script, and a url() set from a script, are still checked", () => {
+  for (const body of [
+    '<p>a 5" b="c</p><a href="/feinwerk-auto/nope/">n</a>',
+    "<script>var s = 'x y=\"';</script><a href=\"/feinwerk-auto/nope/\">n</a>",
+    "<script>document.body.dataset.x = 'url(/feinwerk-auto/nope.png)';</script>",
+  ]) {
+    const r = site(body);
+    assert.equal(r.status, 1, body);
+    assert.match(r.out, /index\.html: \/feinwerk-auto\/nope(\/|\.png) does not resolve/, body);
+  }
+});
+
 test("an empty or missing dist fails with the reason, not a pass or a stack trace", () => {
   for (const files of [{ "dist/.keep": "" }, { "dist/_astro/a.js": "" }, { "README.md": "" }] as Record<string, string>[]) {
     const r = check(files);

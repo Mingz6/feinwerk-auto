@@ -4,7 +4,7 @@
 // so a wrong-case path or a ../ that climbs out of dist must fail here too, on a Mac as on CI.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { attrValues } from "./html-read.mjs";
+import { attrValues, unescape } from "./html-read.mjs";
 
 const DIST = "dist";
 const BASE = "/feinwerk-auto/";
@@ -31,14 +31,6 @@ const decode = (s) => {
     return null;
   }
 };
-// An attribute value the way a browser reads it: &quot;, &#39; and the like decoded.
-const ENTITIES = { quot: '"', apos: "'", amp: "&", lt: "<", gt: ">" };
-const unescape = (s) =>
-  s.replace(/&(?:#(\d+)|#x([\da-f]+)|([a-z]+));/gi, (m, dec, hex, name) => {
-    if (name) return Object.hasOwn(ENTITIES, name) ? ENTITIES[name] : m;
-    const c = dec ? Number(dec) : parseInt(hex, 16);
-    return c > 0 && c <= 0x10ffff ? String.fromCodePoint(c) : m;
-  });
 // A URL on the Pages host is internal, read as a browser reads it: any case, the default port, a backslash for a slash.
 // The host with a trailing dot or another port is no address of the site, so it is reported, not skipped as external.
 const onPages = (ref) => {
@@ -65,12 +57,11 @@ const broken = [];
 let checked = 0;
 for (const page of pages) {
   const html = readFileSync(page, "utf8");
-  const attrs = [...html.matchAll(/\s([\w:-]+)="([^"]*)"/g)].map((m) => [m[1].toLowerCase(), unescape(m[2])]);
-  const refs = attrs.filter(([name, value]) => value && /^(?:xlink:href|href|src|action|formaction|poster)$/.test(name)).map(([, value]) => value);
-  for (const [name, value] of attrs) if (name === "srcset") refs.push(...value.split(",").map((c) => c.trim().split(/\s+/)[0]).filter(Boolean));
-  // CSS url(): <style> blocks as written, attribute values (style="", an SVG fill) after decoding.
-  const css = [...[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]), ...attrs.map(([, value]) => value)];
-  for (const c of css) for (const m of c.matchAll(/url\(\s*(["']?)([^"')]+)\1\s*\)/g)) refs.push(m[2]);
+  // Link attributes by their own names anywhere in the file, as before, read decoded as a browser reads them.
+  const refs = attrValues(html, "xlink:href", "href", "src", "action", "formaction", "poster").filter(Boolean);
+  for (const value of attrValues(html, "srcset")) refs.push(...value.split(",").map((c) => c.trim().split(/\s+/)[0]).filter(Boolean));
+  // CSS url() anywhere in the file (<style>, a script, style="", an SVG fill), decoded first so url(&quot;…&quot;) reads as url("…").
+  for (const m of unescape(html).matchAll(/url\(\s*(["']?)([^"')]+)\1\s*\)/g)) refs.push(m[2]);
   for (const m of html.matchAll(/<meta property="og:url" content="([^"]+)"/g)) refs.push(unescape(m[1]));
   for (const m of html.matchAll(/<meta http-equiv="refresh" content="\d+\s*;\s*url=([^"]+)"/gi)) refs.push(unescape(m[1]));
   for (let ref of refs) {
