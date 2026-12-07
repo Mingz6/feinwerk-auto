@@ -8,6 +8,7 @@ export const en = {
   "nav.book": "Book",
   "nav.call": "Call",
   "lang.label": "Language",
+  "label.sep": ": ",
   "theme.label": "Theme",
   "theme.auto": "Auto",
   "theme.light": "Light",

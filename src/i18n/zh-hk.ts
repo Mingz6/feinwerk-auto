@@ -11,6 +11,7 @@ export const zhHk = {
   "nav.book": "預約",
   "nav.call": "打電話",
   "lang.label": "語言",
+  "label.sep": "：",
   "theme.label": "主題",
   "theme.auto": "自動",
   "theme.light": "淺色",

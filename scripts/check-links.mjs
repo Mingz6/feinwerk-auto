@@ -45,13 +45,15 @@ for (const page of pages) {
   for (const m of html.matchAll(/\ssrcset="([^"]+)"/g)) refs.push(...m[1].split(",").map((c) => c.trim().split(/\s+/)[0]).filter(Boolean));
   for (const m of html.matchAll(/url\(\s*(["']?)([^"')]+)\1\s*\)/g)) refs.push(m[2]);
   for (const m of html.matchAll(/<meta property="og:url" content="([^"]+)"/g)) refs.push(m[1]);
+  for (const m of html.matchAll(/<meta http-equiv="refresh" content="\d+\s*;\s*url=([^"]+)"/gi)) refs.push(m[1]);
   for (let ref of refs) {
     if (/^(mailto|tel|sms|data|javascript):/.test(ref)) continue;
     const site = ref.match(SITE);
     if (site) ref = ref.slice(site[0].length) || "/";
     else if (/^[a-z]+:\/\//i.test(ref)) continue; // external
     checked++;
-    const [pathAndQuery, hash] = ref.split("#");
+    const [pathAndQuery, ...fragment] = ref.split("#");
+    const hash = fragment.join("#"); // a browser keeps a second # in the fragment
     const path = pathAndQuery.split("?")[0];
     let target = page;
     if (path) {
