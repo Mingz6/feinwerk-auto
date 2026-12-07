@@ -8,8 +8,8 @@ export const SAMPLE_STREET = "88 Sample Way";
 // "V6K 2E9", "V6K2E9", "V6K-2E9". Not inside a longer token or after a #: "#E0E0E0" is a colour, "…-K2M4P6-…" a verification key.
 const POSTAL_CODE = /(?<![#\w-])[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d(?![\w-])/g;
 const DIRECTION = String.raw`(?:[NSEW]\.?|North|South|East|West)\s+`;
-// A street's own name: a capitalized word, or Richmond's "No. 3".
-const NAME = String.raw`(?:\p{Lu}[\p{L}'.-]*|No\.\s?\d{1,2})\s+`;
+// A street's own name: a capitalized word, a numbered street ("W 4th Ave", "E 22nd Ave") or Richmond's "No. 3".
+const NAME = String.raw`(?:\p{Lu}[\p{L}'.-]*|\d{1,3}(?:st|nd|rd|th)|No\.\s?\d{1,2})\s+`;
 const TYPE = "St|Street|Ave|Avenue|Way|Rd|Road|Blvd|Boulevard|Dr|Drive|Hwy|Highway|Cres|Crescent|Pl|Place|Ln|Lane|Ct|Court";
 // "2150 W Broadway", "1500 West Georgia St", "1234, rue Main": a number, then a street name, then its type.
 // The name is what keeps "4 Drive modes" and "5 Way valve" out; "4 Wheel Drive", "Test Drive" and "9 Speed Drive" are no streets.
@@ -36,7 +36,7 @@ const PHRASING = new Set(["a", "abbr", "b", "bdi", "bdo", "cite", "code", "data"
 
 /**
  * Every postal code and street address a person or a search engine reads on a page, the sample one included:
- * its text, the text attributes and the strings of its JSON blocks. Each run of text, each attribute value and
+ * its text, the attributes that hold text and the strings of its JSON blocks. Each run of text, each attribute value and
  * each JSON string is read on its own (joined with " | ", which no pattern crosses), and any run of spaces,
  * no-break ones included, reads as one space.
  */
@@ -44,7 +44,9 @@ export const addressesIn = (html: string): string[] => {
   // Script blocks go, but not their JSON: a JSON-LD address is what a search engine reads.
   const shown = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "");
   const text = decode(shown.replace(/<\/?([a-z][\w-]*)[^>]*>|<[^>]*>/gi, (_, tag?: string) => (tag && PHRASING.has(tag.toLowerCase()) ? " " : " | ")));
-  const read = [text, ...attrValues(shown, "content", "alt", "title", "aria-label"), ...jsonStrings(html)].join(" | ").replace(/\s+/g, " ");
+  // A form field's placeholder and value are on screen too.
+  const attrs = attrValues(shown, "content", "alt", "title", "aria-label", "placeholder", "value");
+  const read = [text, ...attrs, ...jsonStrings(html)].join(" | ").replace(/\s+/g, " ");
   // "88, Sample Way" is how a French page may write the sample: the comma after the number is no part of the street.
   return [...read.matchAll(POSTAL_CODE), ...read.matchAll(STREET_ADDRESS)].map((m) => m[0].replace(/^(\d+[A-Z]?),/, "$1"));
 };

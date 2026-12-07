@@ -77,6 +77,16 @@ const MUST_FAIL = [
   "<p>温哥华，邮编V6K 2E9。</p>",
   "<p>1234 rue Sainte-Catherine Ouest, Montréal</p>",
   "<p>1234, boulevard Saint-Laurent</p>",
+  // Found by the review of the R248 merge: each of these got past the scan.
+  "<p>Visit 2150 W 4th Ave, Vancouver</p>",
+  "<p>1080 W 7th Ave</p>",
+  "<p>2150 West 4th Avenue</p>",
+  '<script type="application/ld+json">{"@type":"AutoRepair","address":{"@type":"PostalAddress","streetAddress":"2150 W 4th Ave","addressLocality":"Vancouver"}}</script>',
+  '<input name="address" placeholder="2150 W Broadway, Vancouver">',
+  '<input name="address" value="2150 W Broadway">',
+  "<p>3200 East 1st Ave</p>",
+  "<p>1234 E 22nd Ave</p>",
+  "<p>4400 W 33rd Ave</p>",
 ];
 
 /** The sample address, however a page spaces it: the scan finds it, and only it. */
