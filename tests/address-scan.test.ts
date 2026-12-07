@@ -193,6 +193,32 @@ test("a real address or postal code is caught", () => {
   assert.deepEqual(MUST_FAIL.filter((html) => !real(html).length), []);
 });
 
+// Pages that never close what they open. A scan that starts over at each "<" takes minutes on these (an unclosed-tag
+// flood of 1 MB took 491 s in the second review); one pass takes milliseconds, so the bound is loose on purpose.
+test("a 1 MB page of unclosed tags, quotes, comments or scripts is read in under 2 seconds", () => {
+  const MB = 1 << 20;
+  const fill = (unit: string) => unit.repeat(Math.ceil(MB / unit.length)).slice(0, MB);
+  const floods = {
+    tags: fill("<a"),
+    scripts: fill("<script "),
+    json: fill('<script type="application/json">'),
+    quotes: `<p ${fill(' title="x')}`,
+    comments: fill("<!--"),
+    bogus: fill("<!"),
+    "end tags": fill("</ "),
+    "less-than signs": `<p>${fill("a < b ")}</p>`,
+    entities: `<p>${fill("&#1")}</p>`,
+    attributes: fill('<p title="V6K 2E9" '),
+    dt: fill("<dt"),
+  };
+  for (const [name, html] of Object.entries(floods)) {
+    const start = performance.now();
+    addressesIn(html);
+    const ms = performance.now() - start;
+    assert.ok(ms < 2000, `${name}: ${Math.round(ms)} ms`);
+  }
+});
+
 test("the sample address is found as the sample, however it is spaced", () => {
   assert.deepEqual(SAMPLE_FORMS.map((html) => ({ html, found: addressesIn(html) })).filter((r) => r.found.join() !== SAMPLE_STREET), []);
 });

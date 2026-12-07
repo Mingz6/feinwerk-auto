@@ -1,6 +1,6 @@
 // What the demo-safety check reads as an address on a built page (tests/dist.test.ts, "sample phone and address only").
 // Kept on its own so tests/address-scan.test.ts can run text that must pass and text that must fail against it without a build.
-import { attrValues, unescape as decode } from "../scripts/html-read.mjs";
+import { unescape as decode } from "../scripts/html-read.mjs";
 
 /** The made-up street address the site shows. It has no postal code, so any postal code on a page is a real one. */
 export const SAMPLE_STREET = "88 Sample Way";
@@ -32,20 +32,117 @@ const STREET_ADDRESS = new RegExp(
   "gu",
 );
 
-/** Every string in a page's JSON blocks (the i18n strings the page script shows, JSON-LD), or the raw text when a block doesn't parse. */
-const jsonStrings = (html: string) =>
-  [...html.matchAll(/<script\b[^>]*application\/(?:ld\+)?json[^>]*>([\s\S]*?)<\/script>/g)].flatMap((m) => {
-    const strings = (v: unknown): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : []);
-    try {
-      return strings(JSON.parse(m[1]));
-    } catch {
-      return [m[1]];
-    }
-  });
-
 // Phrasing tags join text as a browser shows it ("88 <b>Sample</b> Way"). Any other tag ends a run of text,
 // so a date in one element doesn't run into the heading or the review after it ("Oct 28, 2026" + "Road salt…").
 const PHRASING = new Set(["a", "abbr", "b", "bdi", "bdo", "cite", "code", "data", "dfn", "em", "i", "kbd", "mark", "q", "s", "samp", "small", "span", "strong", "sub", "sup", "time", "u", "var", "wbr"]);
+// The attributes a person or a search engine reads as text. A form field's placeholder and value are on screen too.
+const SHOWN = new Set(["content", "alt", "title", "aria-label", "placeholder", "value"]);
+const isSpace = (c: string | undefined) => c === " " || c === "\n" || c === "\t" || c === "\r" || c === "\f";
+const TAG_NAME = /<(\/?)([a-z][^\s/>]*)/iy;
+
+export type Page = { text: string; attrs: string[]; json: { type: string; body: string }[] };
+
+/**
+ * A built page in one pass, the way a browser's tokenizer reads it: its text, the values of the attributes in SHOWN,
+ * and the body and type of each JSON script block. Script and style bodies are not text.
+ * Every search moves forward from where the last one stopped, so the time is in proportion to the page's length
+ * whatever it holds. A tag, a quoted value or a comment that never closes ends the page there, as it does in a browser.
+ */
+export const readPage = (html: string): Page => {
+  const text: string[] = [];
+  const attrs: string[] = [];
+  const json: Page["json"] = [];
+  const lower = html.toLowerCase();
+  const n = html.length;
+  let i = 0;
+  scan: while (i < n) {
+    const lt = html.indexOf("<", i);
+    if (lt < 0) {
+      text.push(html.slice(i));
+      break;
+    }
+    text.push(html.slice(i, lt));
+    if (html.startsWith("<!--", lt)) {
+      const end = html.indexOf("-->", lt + 4);
+      if (end < 0) break;
+      i = end + 3;
+      continue;
+    }
+    TAG_NAME.lastIndex = lt;
+    const tag = TAG_NAME.exec(html);
+    if (!tag) {
+      // "<!DOCTYPE html>", "<?…>" and "</ …>" are skipped to their ">"; any other "<" is text, as in "a < b".
+      if ("!?/".includes(html[lt + 1] ?? "x")) {
+        const end = html.indexOf(">", lt);
+        if (end < 0) break;
+        i = end + 1;
+      } else {
+        text.push("<");
+        i = lt + 1;
+      }
+      continue;
+    }
+    const closing = tag[1] === "/";
+    const name = tag[2].toLowerCase();
+    const values = new Map<string, string>();
+    let j = TAG_NAME.lastIndex;
+    // Attributes up to the ">" that ends the tag. A ">" inside a quoted value doesn't end it; the first of two same-named attributes counts.
+    for (;;) {
+      if (j >= n) break scan;
+      if (html[j] === ">") break;
+      if (isSpace(html[j]) || html[j] === "/") {
+        j++;
+        continue;
+      }
+      let k = j + 1;
+      while (k < n && !isSpace(html[k]) && html[k] !== ">" && html[k] !== "/" && html[k] !== "=") k++;
+      const attr = html.slice(j, k).toLowerCase();
+      j = k;
+      while (isSpace(html[j])) j++;
+      let value = "";
+      if (html[j] === "=") {
+        j++;
+        while (isSpace(html[j])) j++;
+        const quote = html[j];
+        if (quote === '"' || quote === "'") {
+          const end = html.indexOf(quote, j + 1);
+          if (end < 0) break scan;
+          value = html.slice(j + 1, end);
+          j = end + 1;
+        } else {
+          k = j;
+          while (k < n && !isSpace(html[k]) && html[k] !== ">") k++;
+          value = html.slice(j, k);
+          j = k;
+        }
+      }
+      if (!values.has(attr)) values.set(attr, value);
+    }
+    i = j + 1;
+    if (!closing) for (const [attr, value] of values) if (SHOWN.has(attr)) attrs.push(decode(value));
+    if (!closing && (name === "script" || name === "style")) {
+      const end = lower.indexOf(`</${name}`, i);
+      const type = (values.get("type") ?? "").trim().toLowerCase();
+      if (name === "script" && type.includes("json")) json.push({ type, body: html.slice(i, end < 0 ? n : end) });
+      if (end < 0) break;
+      i = end; // its closing tag is read next
+      continue;
+    }
+    text.push(PHRASING.has(name) ? " " : " | ");
+  }
+  return { text: decode(text.join("")), attrs, json };
+};
+
+/** Every string in a page's JSON blocks (the i18n strings the page script shows, JSON-LD), or the raw text when a block doesn't parse. */
+const jsonStrings = (page: Page) =>
+  page.json.flatMap(({ body }) => {
+    const strings = (v: unknown): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : []);
+    try {
+      return strings(JSON.parse(body));
+    } catch {
+      return [body];
+    }
+  });
 
 /**
  * Every postal code and street address a person or a search engine reads on a page, the sample one included:
@@ -54,12 +151,8 @@ const PHRASING = new Set(["a", "abbr", "b", "bdi", "bdo", "cite", "code", "data"
  * no-break ones included, reads as one space.
  */
 export const addressesIn = (html: string): string[] => {
-  // Script blocks go, but not their JSON: a JSON-LD address is what a search engine reads.
-  const shown = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "");
-  const text = decode(shown.replace(/<\/?([a-z][\w-]*)[^>]*>|<[^>]*>/gi, (_, tag?: string) => (tag && PHRASING.has(tag.toLowerCase()) ? " " : " | ")));
-  // A form field's placeholder and value are on screen too.
-  const attrs = attrValues(shown, "content", "alt", "title", "aria-label", "placeholder", "value");
-  const read = [text, ...attrs, ...jsonStrings(html)].join(" | ").replace(/\s+/g, " ");
+  const page = readPage(html);
+  const read = [page.text, ...page.attrs, ...jsonStrings(page)].join(" | ").replace(/\s+/g, " ");
   // "88, Sample Way" is how a French page may write the sample: the comma after the number is no part of the street.
   return [...read.matchAll(POSTAL_CODE), ...read.matchAll(STREET_ADDRESS)].map((m) => m[0].replace(/^(\d+[A-Z]?),/, "$1"));
 };
