@@ -11,6 +11,7 @@ export const zhHans = {
   "nav.call": "致电",
   "lang.label": "语言",
   "label.sep": "：",
+  "label.aside": "{text}（{note}）",
   "theme.label": "主题",
   "theme.auto": "自动",
   "theme.light": "浅色",

@@ -423,20 +423,26 @@ test("the 3 廣東話 posts are written Cantonese in Traditional characters, wit
 });
 
 // The posts' rules above, on every French and Chinese page, screen-reader text included (docs/decisions.md, French spacing).
-test("French and Chinese punctuation on every page, hidden labels included", () => {
-  const strip = (html: string) => decode(html.replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>/g, "").replace(/<[^>]*>/g, ""));
+// Text in attributes counts too: a screen reader reads aria-label, title and alt, and a share card shows the meta content.
+test("French and Chinese punctuation on every page, hidden labels and attribute text included", () => {
+  const code = (html: string) => html.replace(/<!--[\s\S]*?-->|<(script|style)\b[\s\S]*?<\/\1>/g, "");
+  const strip = (html: string) => decode(code(html).replace(/<[^>]*>/g, ""));
+  const attrs = (html: string) =>
+    [...code(html).matchAll(/\s(aria-label|aria-description|title|alt|placeholder|content)="([^"]*)"/g)].map((m) => ({ where: m[1], text: decode(m[2]) }));
   const near = (t: string, re: RegExp) => {
     const m = re.exec(t);
     return m && t.slice(Math.max(0, m.index - 24), m.index + 8);
   };
   for (const file of pages) {
     const name = relative(DIST, file).replaceAll("\\", "/");
-    const t = strip(readFileSync(file, "utf8"));
-    if (name.startsWith("fr/")) {
-      assert.equal(near(t, /[ \t\r\n][:%»]|«[ \t\r\n]/), null, `${name}: a breakable space in French typography`);
-      assert.equal(near(t, /[^\s\u00a0\u202f]:(?!\/\/|\d)/), null, `${name}: a colon with no no-break space before it`);
+    const html = readFileSync(file, "utf8");
+    for (const { where, text: t } of [{ where: "text", text: strip(html) }, ...attrs(html)]) {
+      if (name.startsWith("fr/")) {
+        assert.equal(near(t, /[ \t\r\n][:%»]|«[ \t\r\n]/), null, `${name} (${where}): a breakable space in French typography`);
+        assert.equal(near(t, /[^\s\u00a0\u202f]:(?!\/\/|\d)/), null, `${name} (${where}): a colon with no no-break space before it`);
+      }
+      if (name.startsWith("zh-")) assert.equal(near(t, /\p{Script=Han}[,.:;?!()]|[,:;?!(]\p{Script=Han}/u), null, `${name} (${where}): half-width punctuation next to Chinese`);
     }
-    if (name.startsWith("zh-")) assert.equal(near(t, /\p{Script=Han}[,.:;?!()]|[,:;?!(]\p{Script=Han}/u), null, `${name}: half-width punctuation next to Chinese`);
   }
 });
 

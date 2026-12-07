@@ -12,6 +12,7 @@ export const zhHk = {
   "nav.call": "打電話",
   "lang.label": "語言",
   "label.sep": "：",
+  "label.aside": "{text}（{note}）",
   "theme.label": "主題",
   "theme.auto": "自動",
   "theme.light": "淺色",

@@ -9,6 +9,7 @@ export const en = {
   "nav.call": "Call",
   "lang.label": "Language",
   "label.sep": ": ",
+  "label.aside": "{text} ({note})",
   "theme.label": "Theme",
   "theme.auto": "Auto",
   "theme.light": "Light",

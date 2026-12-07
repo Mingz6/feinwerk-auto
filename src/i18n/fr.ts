@@ -11,6 +11,7 @@ export const fr = {
   "nav.call": "Appeler",
   "lang.label": "Langue",
   "label.sep": "\u00a0: ",
+  "label.aside": "{text} ({note})",
   "theme.label": "Thème",
   "theme.auto": "Auto",
   "theme.light": "Clair",

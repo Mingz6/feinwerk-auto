@@ -43,6 +43,8 @@ const photo = (name: string): Fault => (dist) => {
   intoHome(`<img src="/feinwerk-auto/photos/${name}" alt="Our shop" width="1200" height="630">`)(dist);
 };
 const ROBOTS = /<meta name="robots" content="noindex,\s*nofollow">/;
+const PUNCT = "French and Chinese punctuation";
+const intoMain = (file: string, snippet: string): Fault => (dist) => edit(dist, file, /<main\b[^>]*>/, `$&${snippet}`);
 
 const LOGO = "^no maker logo";
 const faults: [name: string, pattern: string | null, fault: Fault][] = [
@@ -86,6 +88,9 @@ const faults: [name: string, pattern: string | null, fault: Fault][] = [
   ["'authorized' split by a soft hyphen", "dealer' wording", intoHome("<p>Authori&shy;zed BMW service</p>")],
   ["'dealer' in the status chip's JSON strings", "dealer' wording", (d) => edit(d, "index.html", /"open":"Open"/, '"open":"Open, authorized dealer"')],
   ["a real email address", "email address", intoHome('<a href="mailto:owner@gmail.com">owner@gmail.com</a>')],
+  ["a French aria-label with no space before its colon", PUNCT, intoMain("fr/index.html", '<button type="button" aria-label="Thème: Auto"></button>')],
+  ["a Chinese share-card text with half-width brackets", PUNCT, (d) => edit(d, "zh-hans/index.html", /(<meta property="og:image:alt" content=")[^"]*/, "$1温哥华欧洲车维修 (设计概念)")],
+  ["a Chinese title with a half-width comma", PUNCT, intoMain("zh-hk/index.html", '<abbr title="設計,概念">x</abbr>')],
   ["a meta refresh to a missing page", null, intoHead('<meta http-equiv="refresh" content="0;url=/feinwerk-auto/nope/">')],
   ["a second # in a fragment", null, (d) => intoHome(`<a href="/feinwerk-auto/#${readFileSync(join(d, "index.html"), "utf8").match(/\sid="([^"]+)"/)![1]}#nope">x</a>`)(d)],
   ["a link to an id that is only inside a comment", null, intoHome('<!-- <p id="ghost"></p> --><a href="#ghost">x</a>')],
@@ -93,7 +98,7 @@ const faults: [name: string, pattern: string | null, fault: Fault][] = [
 ];
 
 test("the untouched copy passes the link check and the checks the faults go after", () => {
-  for (const pattern of [null, `${LOGO}|data: URL|noindex|Design concept|every Book link|dealer' wording|email address`]) {
+  for (const pattern of [null, `${LOGO}|data: URL|noindex|Design concept|every Book link|dealer' wording|email address|${PUNCT}`]) {
     const r = runWith(pattern, () => {});
     assert.equal(r.failed, false, r.out.slice(-1500));
   }
