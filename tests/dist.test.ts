@@ -98,7 +98,11 @@ for (const file of pages) {
     // page, so a scan that stops finding it has stopped reading the page.
     const found = addressesIn(html);
     assert.ok(found.includes(SAMPLE_STREET), "the address scan finds the sample address");
-    assert.deepEqual(found.filter((s) => s !== SAMPLE_STREET), [], "a postal code or a street address other than the sample one");
+    assert.deepEqual(
+      found.filter((s) => s !== SAMPLE_STREET),
+      [],
+      "a postal code or a street address other than the sample one. Copy that is no address: add its line to MUST_PASS in tests/address-scan.test.ts, then fix tests/address-scan.ts",
+    );
   });
 }
 
