@@ -38,6 +38,13 @@ const MUST_PASS = [
   '<meta name="theme-color" content="#A1B2C3">',
   '<meta name="google-site-verification" content="K2M4P6-qT9xZ3vB1nL8wR0aYcE">',
   '<meta name="google-site-verification" content="qT9-K2M4P6-xZ3vB1nL8wR0aYc">',
+  // Found by the hunt after the review: title-case headings and counts, read as a street's name.
+  "<h3>5 Checks Before Your Road Trip</h3>",
+  "<h3>3 Ways To Drive Safer In Snow</h3>",
+  "<h3>7 Tips For Highway Driving At Night</h3>",
+  "<p>We are 2 Blocks From Main St, next to the bakery.</p>",
+  "<p>1 Hour Express Lane for oil, wipers and bulbs.</p>",
+  "<h3>10 Reasons To Drive A Manual</h3>",
   // Passed before the review and must keep passing.
   "<p>24 Hours of Le Mans. 911 Carrera. A4 Avant. N20 B48. 225/45 R17. V8 5W30. M3 4G1.</p>",
   "<p>BMW xDrive and sDrive: we service both.</p>",
@@ -87,6 +94,8 @@ const MUST_FAIL = [
   "<p>3200 East 1st Ave</p>",
   "<p>1234 E 22nd Ave</p>",
   "<p>4400 W 33rd Ave</p>",
+  // A street name of three words, which the hunt's fixes must not drop.
+  "<p>8888 University High St, Burnaby</p>",
 ];
 
 /** The sample address, however a page spaces it: the scan finds it, and only it. */

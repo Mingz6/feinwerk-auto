@@ -8,14 +8,17 @@ export const SAMPLE_STREET = "88 Sample Way";
 // "V6K 2E9", "V6K2E9", "V6K-2E9". Not inside a longer token or after a #: "#E0E0E0" is a colour, "…-K2M4P6-…" a verification key.
 const POSTAL_CODE = /(?<![#\w-])[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d(?![\w-])/g;
 const DIRECTION = String.raw`(?:[NSEW]\.?|North|South|East|West)\s+`;
+// Capitalized words that are no part of a street's name: the small words a title-case heading capitalizes ("5 Checks Before
+// Your Road Trip", "3 Ways To Drive Safer"), units of time ("1 Hour Express Lane", "30 Minute Test Drive") and car words.
+const NOT_NAME = "A|An|The|To|For|From|Before|After|Your|Our|My|Their|On|In|At|Of|And|Or|With|By|Into|Per|Every|Hours?|Minutes?|Days?|Weeks?|Months?|Years?|Wheel|Test|Speed";
 // A street's own name: a capitalized word, a numbered street ("W 4th Ave", "E 22nd Ave") or Richmond's "No. 3".
-const NAME = String.raw`(?:\p{Lu}[\p{L}'.-]*|\d{1,3}(?:st|nd|rd|th)|No\.\s?\d{1,2})\s+`;
+const NAME = String.raw`(?:(?!(?:${NOT_NAME})\s)\p{Lu}[\p{L}'.-]*|\d{1,3}(?:st|nd|rd|th)|No\.\s?\d{1,2})\s+`;
 const TYPE = "St|Street|Ave|Avenue|Way|Rd|Road|Blvd|Boulevard|Dr|Drive|Hwy|Highway|Cres|Crescent|Pl|Place|Ln|Lane|Ct|Court";
 // "2150 W Broadway", "1500 West Georgia St", "1234, rue Main": a number, then a street name, then its type.
-// The name is what keeps "4 Drive modes" and "5 Way valve" out; "4 Wheel Drive", "Test Drive" and "9 Speed Drive" are no streets.
-// Broadway and Kingsway are addresses with no type. French "route" is left out: "la 1 route Panoramique" is copy, not an address.
+// The name is what keeps "4 Drive modes" and "5 Way valve" out. Broadway and Kingsway are addresses with no type.
+// French "route" is left out: "la 1 route Panoramique" is copy, not an address.
 const STREET_ADDRESS = new RegExp(
-  String.raw`\b\d{1,5}[A-Z]?,?\s+(?:(?:${DIRECTION})?(?:${NAME}){1,3}(?<!\b(?:Wheel|Test|Speed)\s+)(?:${TYPE})\b|(?:${DIRECTION})?(?:Broadway|Kingsway)\b|(?:rue|avenue|boulevard|chemin)\s+\p{Lu})`,
+  String.raw`\b\d{1,5}[A-Z]?,?\s+(?:(?:${DIRECTION})?(?:${NAME}){1,3}(?:${TYPE})\b|(?:${DIRECTION})?(?:Broadway|Kingsway)\b|(?:rue|avenue|boulevard|chemin)\s+\p{Lu})`,
   "gu",
 );
 
