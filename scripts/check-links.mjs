@@ -28,8 +28,11 @@ for (const page of pages) {
   for (const m of html.matchAll(/<meta property="og:url" content="([^"]+)"/g)) refs.push(m[1]);
   for (let ref of refs) {
     if (/^(mailto|tel|sms|data|javascript):/.test(ref)) continue;
-    if (ref.startsWith(SITE)) ref = ref.slice(SITE.length);
-    else if (/^[a-z]+:\/\//i.test(ref)) continue; // external
+    if (ref.startsWith(SITE)) {
+      ref = ref.slice(SITE.length);
+      // "https://mingz6.github.io" or "…github.io#main" is the account's root site, not this page.
+      if (!ref.startsWith("/")) ref = `/${ref}`;
+    } else if (/^[a-z]+:\/\//i.test(ref)) continue; // external
     checked++;
     const [pathAndQuery, hash] = ref.split("#");
     const path = pathAndQuery.split("?")[0];

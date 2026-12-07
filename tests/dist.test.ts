@@ -34,6 +34,10 @@ const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : [join(dir, f)]));
 const decode = (s: string) =>
   s.replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+const POSTAL_CODE = /\b[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d\b/;
+// "2150 W Broadway", "1500 West Georgia St", "1234, rue Main": a number, then a street name with its type.
+const STREET_ADDRESS =
+  /\b\d{1,5}[A-Z]?,?\s+(?:(?:[NSEW]\.?\s+)?(?:\p{Lu}[\p{L}'.-]*\s+){0,3}(?:St|Street|Ave|Avenue|Way|Rd|Road|Blvd|Boulevard|Dr|Drive|Hwy|Highway|Cres|Crescent|Pl|Place|Ln|Lane|Ct|Court|Broadway|Kingsway)\b|(?:rue|avenue|boulevard|chemin|route)\s+\p{Lu})/gu;
 
 assert.ok(existsSync(DIST), "dist/ is missing: run `npm run build` first");
 const pages = walk(DIST).filter((f) => f.endsWith(".html"));
@@ -84,6 +88,12 @@ for (const file of pages) {
   test(`${name}: sample phone and address only`, () => {
     for (const tel of html.matchAll(/href="tel:([^"]+)"/g)) assert.equal(tel[1], "+16045550148");
     assert.ok(html.includes("88 Sample Way"));
+    // The sample address has no postal code, so any postal code or other street address on a page is a real one.
+    const shown = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "");
+    const words = `${decode(shown.replace(/<[^>]*>/g, " "))} ${[...shown.matchAll(/\s(?:content|alt|title|aria-label)="([^"]*)"/g)].map((m) => decode(m[1])).join(" ")}`;
+    assert.doesNotMatch(words, POSTAL_CODE, "a Canadian postal code");
+    const streets = [...words.matchAll(STREET_ADDRESS)].map((m) => m[0]).filter((s) => s !== "88 Sample Way");
+    assert.deepEqual(streets, [], "a street address other than the sample one");
   });
 }
 
@@ -169,20 +179,30 @@ const gz = (s: string | Buffer) => gzipSync(s, { level: 9 }).length;
 const moduleFiles = (src: string, seen = new Set<string>()): Set<string> => {
   const file = join(DIST, src.replace(BASE, ""));
   if (seen.has(file)) return seen;
+  assert.ok(existsSync(file), `${src} is loaded but not in dist`);
   seen.add(file);
-  const code = readFileSync(file, "utf8");
-  for (const m of code.matchAll(/(?:from|import)\s*["'](\.{1,2}\/[^"']+\.js)["']/g)) moduleFiles(join(BASE, relative(DIST, join(file, "..", m[1]))), seen);
+  followImports(readFileSync(file, "utf8"), file, seen);
   return seen;
 };
-const pageJs = (html: string) => {
-  const inline = [...html.matchAll(/<script\b(?![^>]*\bsrc=)(?![^>]*application\/json)[^>]*>([\s\S]*?)<\/script>/g)].reduce((n, m) => n + gz(m[1]), 0);
+/** Static imports in `code` from `file`: relative ones resolve against the file, root-relative ones are already URLs. */
+const followImports = (code: string, file: string, seen: Set<string>) => {
+  for (const m of code.matchAll(/(?:from|import)\s*["']((?:\.{1,2})?\/[^"']+\.js)["']/g))
+    moduleFiles(m[1].startsWith("/") ? m[1] : join(BASE, relative(DIST, join(file, "..", m[1]))), seen);
+};
+const pageJs = (html: string, file: string) => {
   const files = new Set<string>();
+  let inline = 0;
+  for (const m of html.matchAll(/<script\b(?![^>]*\bsrc=)(?![^>]*application\/json)([^>]*)>([\s\S]*?)<\/script>/g)) {
+    inline += gz(m[2]);
+    // Astro only inlines scripts that import nothing, but a hand-written `is:inline` module can import a chunk.
+    if (/\btype="module"/.test(m[1])) followImports(m[2], file, files);
+  }
   for (const m of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)) moduleFiles(m[1], files);
   return inline + [...files].reduce((n, f) => n + gz(readFileSync(f)), 0);
 };
 
 test(`every page ships under ${JS_BUDGET / 1024} KB of JavaScript, gzipped`, () => {
-  const sizes = pages.map((f) => [relative(DIST, f), pageJs(readFileSync(f, "utf8"))] as const).sort((a, b) => b[1] - a[1]);
+  const sizes = pages.map((f) => [relative(DIST, f), pageJs(readFileSync(f, "utf8"), f)] as const).sort((a, b) => b[1] - a[1]);
   console.log(`page JavaScript, gzipped: largest ${sizes[0][0]} ${(sizes[0][1] / 1024).toFixed(1)} KB, smallest ${sizes.at(-1)![0]} ${(sizes.at(-1)![1] / 1024).toFixed(1)} KB`);
   for (const [name, size] of sizes) assert.ok(size < JS_BUDGET, `${name}: ${size} bytes`);
 });
