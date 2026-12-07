@@ -17,6 +17,7 @@ after(() => rmSync(ROOT, { recursive: true, force: true }));
 type Fault = (dist: string) => void;
 const ADDRESS = "^index\\.html: sample phone and address only";
 const BUDGET = "^every page ships under";
+const DISCLAIMER = "^fr/about/index\\.html: footer disclaimer in the page language";
 const LINKS = null;
 
 /** Copy dist, plant the fault, then run the dist tests whose names match `pattern`, or the link check when it is null. */
@@ -84,10 +85,19 @@ const faults: [name: string, pattern: string | null, fault: Fault][] = [
   ["a link to the Pages root with a #main fragment", LINKS, intoMain("about/index.html", '<a href="https://mingz6.github.io#main">Home</a>')],
   ["a video poster missing from dist", LINKS, intoMain("about/index.html", '<video poster="/feinwerk-auto/shop.jpg"></video>')],
   ["an <object> whose data is missing from dist", LINKS, intoMain("about/index.html", '<object data="/feinwerk-auto/missing.svg" type="image/svg+xml"></object>')],
+  [
+    "a second, English disclaimer in a French footer",
+    DISCLAIMER,
+    (d) => {
+      const english = readFileSync(join(d, "index.html"), "utf8").match(/<p\b[^>]*\bdata-disclaimer\b[^>]*>[\s\S]*?<\/p>/);
+      assert.ok(english, "index.html: no disclaimer to copy");
+      edit(d, "fr/about/index.html", /<\/footer>/, `${english[0]}$&`);
+    },
+  ],
 ];
 
-test("control: an untouched copy of dist passes the address and budget tests and the link check", () => {
-  for (const pattern of [ADDRESS, BUDGET, LINKS]) {
+test("control: an untouched copy of dist passes the address, budget and disclaimer tests and the link check", () => {
+  for (const pattern of [ADDRESS, BUDGET, DISCLAIMER, LINKS]) {
     const r = runWith(pattern, () => {});
     assert.ok(!r.failed, `${pattern ?? "link check"}\n${r.out}`);
     if (pattern) assert.match(r.out, /ℹ pass [1-9]/, `${pattern} matched no test`);

@@ -85,9 +85,10 @@ for (const file of pages) {
 
   test(`${name}: footer disclaimer in the page language`, () => {
     const footer = html.match(/<footer\b[\s\S]*?<\/footer>/)?.[0] ?? "";
-    const p = footer.match(/<p\b[^>]*\bdata-disclaimer\b[^>]*>([\s\S]*?)<\/p>/);
-    assert.ok(p, "no disclaimer in <footer>");
-    assert.equal(decode(p[1]).trim(), disclaimers[lang], lang);
+    // Every one, not only the first: a second disclaimer in another language shows on the page too.
+    const ps = [...footer.matchAll(/<p\b[^>]*\bdata-disclaimer\b[^>]*>([\s\S]*?)<\/p>/g)];
+    assert.ok(ps.length, "no disclaimer in <footer>");
+    for (const p of ps) assert.equal(decode(p[1]).trim(), disclaimers[lang], lang);
   });
 
   test(`${name}: footer links the public repo, in English, labelled in the page language`, () => {
