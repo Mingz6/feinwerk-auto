@@ -4,7 +4,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -80,9 +80,10 @@ const faults: [name: string, pattern: string | null, fault: Fault][] = [
     BUDGET,
     (d) => {
       bigChunk(d);
-      const chunk = readdirSync(join(d, "_astro")).find((f) => f.endsWith(".js") && f !== "big.js");
-      assert.ok(chunk, "no script chunk in dist/_astro");
-      const path = join(d, "_astro", chunk);
+      // A build with a lazily loaded chunk has a .js in _astro that no page loads: the fault has to go into one a page does.
+      // So it is the module index.html loads, not the first .js in directory order (not alphabetical on Linux).
+      writeFileSync(join(d, "_astro", "0-lazy.js"), "export const lazy = 1;\n");
+      const path = join(d, pageModule(d));
       writeFileSync(path, `import "/feinwerk-auto/_astro/big.js";${readFileSync(path, "utf8")}`);
     },
   ],
