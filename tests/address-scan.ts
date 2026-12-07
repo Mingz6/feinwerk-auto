@@ -19,8 +19,13 @@ const TYPE = "St|Street|Ave|Avenue|Way|Rd|Road|Blvd|Boulevard|Dr|Drive|Hwy|Highw
 // Vancouver's Broadway is always East or West ("2150 W Broadway", "2150, Broadway Ouest"): "Since 2019 Broadway…" is a year.
 // French "route" is left out: "la 1 route Panoramique" is copy, not an address.
 const BROADWAY = String.raw`${DIRECTION}Broadway|Broadway\s+(?:East|West|Est|Ouest)`;
+// A number after these words is a year or a highway exit, not a street number: "Since 2019 Main Street…", "Exit 28 Grandview Highway".
+const NOT_AFTER = String.raw`(?<!\b(?:[Ss]ince|[Ii]n|[Uu]ntil|[Ee]xit|[Ss]ortie|[Dd]epuis|[Ee]n)\s+)`;
+// A street number takes a comma only in French ("1234, rue Main", "88, Sample Way"), so a year and its comma
+// before a street's name is a sentence: "By 2026, Commercial Drive…". A French address keeps its comma whatever the number.
+const NOT_YEAR = String.raw`(?<!\b(?:19|20)\d\d)`;
 const STREET_ADDRESS = new RegExp(
-  String.raw`\b\d{1,5}[A-Z]?,?\s+(?:(?:${DIRECTION})?(?:${NAME}){1,3}(?:${TYPE})\b|(?:${BROADWAY}|(?:${DIRECTION})?Kingsway)\b|(?:rue|avenue|boulevard|chemin)\s+\p{Lu})`,
+  String.raw`${NOT_AFTER}\b\d{1,5}[A-Z]?(?:(?:${NOT_YEAR},)?\s+(?:(?:${DIRECTION})?(?:${NAME}){1,3}(?:${TYPE})|${BROADWAY}|(?:${DIRECTION})?Kingsway)\b|,?\s+(?:rue|avenue|boulevard|chemin)\s+\p{Lu})`,
   "gu",
 );
 

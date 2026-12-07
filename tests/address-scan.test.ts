@@ -49,6 +49,14 @@ const MUST_PASS = [
   "<p>Since 2019 Broadway Subway works have closed the curb lane, so use the lane behind the shop.</p>",
   "<p>Depuis 2019, Broadway est en travaux pour le métro.</p>",
   "<p>在 2019 Broadway 地铁施工期间，请提前出门。</p>",
+  // Found by the hunt: a year or a highway exit before a street's name.
+  "<p>In 2024, Main Street got new bike lanes; allow a few extra minutes.</p>",
+  "<p>En 2024, Main Street a eu de nouvelles pistes cyclables.</p>",
+  "<p>By 2026, Commercial Drive will have a bus lane.</p>",
+  "<p>Since 2019 Main Street has had a bus lane.</p>",
+  "<p>Take Exit 28 Grandview Highway and turn right at the lights.</p>",
+  "<p>Prenez la sortie 28 Grandview Highway, puis à droite.</p>",
+  "<p>从 1 号公路 Exit 28 Grandview Highway 出口下。</p>",
   // Passed before the review and must keep passing.
   "<p>24 Hours of Le Mans. 911 Carrera. A4 Avant. N20 B48. 225/45 R17. V8 5W30. M3 4G1.</p>",
   "<p>BMW xDrive and sDrive: we service both.</p>",
@@ -104,6 +112,10 @@ const MUST_FAIL = [
   "<p>2150, Broadway Ouest, Vancouver</p>",
   "<p>2150 Broadway West</p>",
   "<p>2019 W Broadway</p>",
+  // Numbers shaped like a year, after a word that is no year's.
+  "<p>Find us at 2050 Main St.</p>",
+  "<p>2050, rue Main</p>",
+  "<p>我们在 2050 W Broadway。</p>",
 ];
 
 /** The sample address, however a page spaces it: the scan finds it, and only it. */
