@@ -190,7 +190,7 @@ const others = SERVICE_NAV.filter((n) => n.slug !== slug);
                     <span class="svc-amount mono">{priceRange(b.samplePrice)}</span>
                     <span class="tag">{t("sample")}</span>
                   </p>
-                  <a class="btn btn-primary" href={bookHref(p)} data-book data-book-make={p.make} data-book-service={p.service} data-book-model={p.model}>
+                  <a class="btn btn-primary" href={bookHref(p)} data-book data-book-make={p.make} data-book-service={p.service} data-book-model={p.model} data-book-name={name(b)}>
                     {t("svc.book")}
                     <span class="vh">{`${t("label.sep")}${name(b)}`}</span>
                   </a>

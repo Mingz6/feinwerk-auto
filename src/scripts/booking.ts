@@ -158,7 +158,8 @@ export const booking = (strings: ClientStrings) => {
     const a = (e.target as Element).closest<HTMLAnchorElement>("a[href]");
     if (!a || a.pathname !== bookPath || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || provider.kind !== "sheet") return;
     e.preventDefault();
-    const start = prefill(parseBookQuery(a.search), a.querySelector(".vh")?.textContent?.replace(/^:\s*/, ""));
+    // A block's button carries its name for the Model field; the screen-reader text around it differs by language.
+    const start = prefill(parseBookQuery(a.search), a.dataset.bookName);
     sheet.showModal();
     show(start);
   });
