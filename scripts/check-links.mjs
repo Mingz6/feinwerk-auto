@@ -19,7 +19,9 @@ const files = new Set(walk(DIST));
 const pages = [...files].filter((f) => f.endsWith(".html"));
 // An empty dist passes every link vacuously; it happens mid-build and after a failed one.
 if (!pages.length) fail("dist/ has no HTML pages: run `npm run build` first, or wait for the one running");
-const ids = new Map(pages.map((p) => [p, new Set([...readFileSync(p, "utf8").matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]))]));
+// An id inside <!-- --> is no target: a browser never builds that element.
+const idsIn = (html) => new Set([...html.replace(/<!--[\s\S]*?-->/g, "").matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]));
+const ids = new Map(pages.map((p) => [p, idsIn(readFileSync(p, "utf8"))]));
 
 const decode = (s) => {
   try {
@@ -41,7 +43,7 @@ const broken = [];
 let checked = 0;
 for (const page of pages) {
   const html = readFileSync(page, "utf8");
-  const refs = [...html.matchAll(/\s(?:href|src|action|formaction|poster)="([^"]+)"/g)].map((m) => m[1]);
+  const refs = [...html.matchAll(/\s(?:xlink:href|href|src|action|formaction|poster)="([^"]+)"/g)].map((m) => m[1]);
   for (const m of html.matchAll(/\ssrcset="([^"]+)"/g)) refs.push(...m[1].split(",").map((c) => c.trim().split(/\s+/)[0]).filter(Boolean));
   for (const m of html.matchAll(/url\(\s*(["']?)([^"')]+)\1\s*\)/g)) refs.push(m[2]);
   for (const m of html.matchAll(/<meta property="og:url" content="([^"]+)"/g)) refs.push(m[1]);

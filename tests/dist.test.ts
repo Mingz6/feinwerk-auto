@@ -156,9 +156,11 @@ for (const file of pages.filter((f) => SERVICE_SLUGS.some((s) => relative(DIST, 
 
 /** PNG, JPEG, GIF, WebP, BMP, ICO, TIFF, JPEG XL, AVIF or HEIC, from the file's first bytes. */
 const isImage = (file: string) => {
-  const head = readFileSync(file).toString("latin1", 0, 16);
+  const head = readFileSync(file).toString("latin1", 0, 18);
   return (
-    /^(\x89PNG|\xff\xd8\xff|GIF8|BM|\x00\x00\x01\x00|II\*\x00|MM\x00\*|\xff\x0a|\x00\x00\x00\x0cJXL )/.test(head) ||
+    /^(\x89PNG|\xff\xd8\xff|GIF8|\x00\x00\x01\x00|II\*\x00|MM\x00\*|\xff\x0a|\x00\x00\x00\x0cJXL )/.test(head) ||
+    // A bitmap is "BM" plus a known DIB header size at byte 14, so a text file that starts with "BMW" isn't one.
+    /^BM[\s\S]{12}[\x0c\x28\x34\x38\x40\x6c\x7c]\x00\x00\x00/.test(head) ||
     (head.startsWith("RIFF") && head.slice(8, 12) === "WEBP") ||
     /^[\s\S]{4}ftyp(avi[fs]|hei[cxms]|hev[cx]|mif1|msf1)/.test(head)
   );
