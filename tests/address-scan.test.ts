@@ -45,6 +45,10 @@ const MUST_PASS = [
   "<p>We are 2 Blocks From Main St, next to the bakery.</p>",
   "<p>1 Hour Express Lane for oil, wipers and bulbs.</p>",
   "<h3>10 Reasons To Drive A Manual</h3>",
+  // Found by the hunt: a year before Broadway.
+  "<p>Since 2019 Broadway Subway works have closed the curb lane, so use the lane behind the shop.</p>",
+  "<p>Depuis 2019, Broadway est en travaux pour le métro.</p>",
+  "<p>在 2019 Broadway 地铁施工期间，请提前出门。</p>",
   // Passed before the review and must keep passing.
   "<p>24 Hours of Le Mans. 911 Carrera. A4 Avant. N20 B48. 225/45 R17. V8 5W30. M3 4G1.</p>",
   "<p>BMW xDrive and sDrive: we service both.</p>",
@@ -96,6 +100,10 @@ const MUST_FAIL = [
   "<p>4400 W 33rd Ave</p>",
   // A street name of three words, which the hunt's fixes must not drop.
   "<p>8888 University High St, Burnaby</p>",
+  // Broadway with its direction after it, as Canada Post's French form writes it, and a number shaped like a year.
+  "<p>2150, Broadway Ouest, Vancouver</p>",
+  "<p>2150 Broadway West</p>",
+  "<p>2019 W Broadway</p>",
 ];
 
 /** The sample address, however a page spaces it: the scan finds it, and only it. */

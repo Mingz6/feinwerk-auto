@@ -16,9 +16,11 @@ const NAME = String.raw`(?:(?!(?:${NOT_NAME})\s)\p{Lu}[\p{L}'.-]*|\d{1,3}(?:st|n
 const TYPE = "St|Street|Ave|Avenue|Way|Rd|Road|Blvd|Boulevard|Dr|Drive|Hwy|Highway|Cres|Crescent|Pl|Place|Ln|Lane|Ct|Court";
 // "2150 W Broadway", "1500 West Georgia St", "1234, rue Main": a number, then a street name, then its type.
 // The name is what keeps "4 Drive modes" and "5 Way valve" out. Broadway and Kingsway are addresses with no type.
+// Vancouver's Broadway is always East or West ("2150 W Broadway", "2150, Broadway Ouest"): "Since 2019 Broadway…" is a year.
 // French "route" is left out: "la 1 route Panoramique" is copy, not an address.
+const BROADWAY = String.raw`${DIRECTION}Broadway|Broadway\s+(?:East|West|Est|Ouest)`;
 const STREET_ADDRESS = new RegExp(
-  String.raw`\b\d{1,5}[A-Z]?,?\s+(?:(?:${DIRECTION})?(?:${NAME}){1,3}(?:${TYPE})\b|(?:${DIRECTION})?(?:Broadway|Kingsway)\b|(?:rue|avenue|boulevard|chemin)\s+\p{Lu})`,
+  String.raw`\b\d{1,5}[A-Z]?,?\s+(?:(?:${DIRECTION})?(?:${NAME}){1,3}(?:${TYPE})\b|(?:${BROADWAY}|(?:${DIRECTION})?Kingsway)\b|(?:rue|avenue|boulevard|chemin)\s+\p{Lu})`,
   "gu",
 );
 
