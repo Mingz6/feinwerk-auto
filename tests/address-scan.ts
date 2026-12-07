@@ -5,7 +5,8 @@ import { attrValues, unescape as decode } from "../scripts/html-read.mjs";
 /** The made-up street address the site shows. It has no postal code, so any postal code on a page is a real one. */
 export const SAMPLE_STREET = "88 Sample Way";
 
-const POSTAL_CODE = /\b[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d\b/g;
+// "V6K 2E9", "V6K2E9", "V6K-2E9". Not inside a longer token or after a #: "#E0E0E0" is a colour, "…-K2M4P6-…" a verification key.
+const POSTAL_CODE = /(?<![#\w-])[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d(?![\w-])/g;
 const DIRECTION = String.raw`(?:[NSEW]\.?|North|South|East|West)\s+`;
 // A street's own name: a capitalized word, or Richmond's "No. 3".
 const NAME = String.raw`(?:\p{Lu}[\p{L}'.-]*|No\.\s?\d{1,2})\s+`;

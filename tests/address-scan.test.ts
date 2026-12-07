@@ -31,6 +31,13 @@ const MUST_PASS = [
   "<p>Pick up at 5 Court side spots by the office</p>",
   "<p>2 St. Christopher medals left in the lounge</p>",
   "<p>Mercedes 9G-Tronic: 9 Speed Drive with paddles</p>",
+  // Colours and tokens shaped like a postal code.
+  '<meta name="theme-color" content="#E0E0E0" media="(prefers-color-scheme: light)">',
+  '<meta name="theme-color" content="#C0C0C0">',
+  '<meta name="theme-color" content="#E5E5E5">',
+  '<meta name="theme-color" content="#A1B2C3">',
+  '<meta name="google-site-verification" content="K2M4P6-qT9xZ3vB1nL8wR0aYcE">',
+  '<meta name="google-site-verification" content="qT9-K2M4P6-xZ3vB1nL8wR0aYc">',
   // Passed before the review and must keep passing.
   "<p>24 Hours of Le Mans. 911 Carrera. A4 Avant. N20 B48. 225/45 R17. V8 5W30. M3 4G1.</p>",
   "<p>BMW xDrive and sDrive: we service both.</p>",
@@ -65,6 +72,9 @@ const MUST_FAIL = [
   "<p>1234 Commercial Dr</p>",
   "<p>V6K2E9</p>",
   "<p>V6K-2E9</p>",
+  "<p>Vancouver, BC V6K&nbsp;2E9</p>",
+  "<p>Vancouver (C.-B.) V6K&#8239;2E9</p>",
+  "<p>温哥华，邮编V6K 2E9。</p>",
   "<p>1234 rue Sainte-Catherine Ouest, Montréal</p>",
   "<p>1234, boulevard Saint-Laurent</p>",
 ];
