@@ -48,6 +48,12 @@ const intoMain = (file: string, snippet: string): Fault => (dist) => edit(dist, 
 const beforeBodyEnd = (snippet: string): Fault => (dist) => edit(dist, "index.html", /<\/body>/, `${snippet}$&`);
 // Random bytes don't compress: about 24 KB gzipped, over the 15 KB budget on its own.
 const bigChunk = (dist: string) => writeFileSync(join(dist, "_astro", "big.js"), `export const blob = "${randomBytes(24_000).toString("base64")}";\n`);
+/** The module index.html loads, as a path under dist. */
+const pageModule = (dist: string) => {
+  const src = readFileSync(join(dist, "index.html"), "utf8").match(/<script\b[^>]*\bsrc="\/feinwerk-auto\/(_astro\/[^"]+\.js)"/)?.[1];
+  assert.ok(src, "index.html loads no module from _astro");
+  return src;
+};
 
 const faults: [name: string, pattern: string | null, fault: Fault][] = [
   ["a real street address in the footer", ADDRESS, (d) => edit(d, "index.html", /<footer\b[^>]*>/, "$&<p>Visit 2150 W Broadway, Vancouver, BC</p>")],
@@ -81,6 +87,14 @@ const faults: [name: string, pattern: string | null, fault: Fault][] = [
     },
   ],
   ["an inline module that imports a chunk missing from dist", BUDGET, beforeBodyEnd('<script type="module">import "/feinwerk-auto/_astro/missing.js";</script>')],
+  [
+    "the page module lazy-loads a 24 KB chunk, written with backticks as the build writes it",
+    BUDGET,
+    (d) => {
+      bigChunk(d);
+      edit(d, pageModule(d), /$/, ';if(location.hash==="#heavy")import(`./big.js`);');
+    },
+  ],
   ["a link to the Pages root with no path", LINKS, intoMain("about/index.html", '<a href="https://mingz6.github.io">Home</a>')],
   ["a link to the Pages root with a #main fragment", LINKS, intoMain("about/index.html", '<a href="https://mingz6.github.io#main">Home</a>')],
   ["a video poster missing from dist", LINKS, intoMain("about/index.html", '<video poster="/feinwerk-auto/shop.jpg"></video>')],
@@ -108,5 +122,17 @@ for (const [name, pattern, fault] of faults) {
   test(`caught: ${name}`, () => {
     const r = runWith(pattern, fault);
     assert.ok(r.failed, `${pattern ?? "link check"} passed with ${name}\n${r.out.slice(-1500)}`);
+  });
+}
+
+// Changes that are no fault: the same checks must still pass with them.
+const harmless: [name: string, pattern: string | null, change: Fault][] = [
+  ["the page module lazy-loads a chunk by a path worked out at run time", BUDGET, (d) => edit(d, pageModule(d), /$/, ';const n="x";if(location.hash==="#x")import(`./${n}.js`);')],
+];
+
+for (const [name, pattern, change] of harmless) {
+  test(`let through: ${name}`, () => {
+    const r = runWith(pattern, change);
+    assert.ok(!r.failed, `${pattern ?? "link check"} failed with ${name}\n${r.out.slice(-1500)}`);
   });
 }

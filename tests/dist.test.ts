@@ -269,10 +269,17 @@ const moduleFiles = (src: string, seen = new Set<string>()): Set<string> => {
   followImports(readFileSync(file, "utf8"), file, seen);
   return seen;
 };
-/** Static and dynamic imports in `code` from `file`: relative ones resolve against the file, root-relative ones are already URLs. */
+/**
+ * Static and dynamic imports in `code` from `file`: relative ones resolve against the file, root-relative ones are already URLs.
+ * A lazy chunk counts: the budget is every script a page can load (PLAN.md: under 15 KB per page), not what it runs before a click,
+ * and the lazy-import fault in dist-faults.test.ts holds that. The build writes a lazy import with backticks, import(`./x.js`).
+ * A template with ${…} in it is a path worked out at run time, which a scan can't follow.
+ */
 const followImports = (code: string, file: string, seen: Set<string>) => {
-  for (const m of code.matchAll(/(?:from|import)\s*\(?\s*["']((?:\.{1,2})?\/[^"']+\.js)["']/g))
+  for (const m of code.matchAll(/(?:from|import)\s*\(?\s*["'`]((?:\.{1,2})?\/[^"'`]+\.js)["'`]/g)) {
+    if (m[1].includes("${")) continue;
     moduleFiles(m[1].startsWith("/") ? m[1] : join(BASE, relative(DIST, join(file, "..", m[1]))), seen);
+  }
 };
 const pageJs = (html: string, file: string) => {
   const files = new Set<string>();
