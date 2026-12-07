@@ -86,6 +86,43 @@ test("a Pages URL is internal over http and in any case of the host", () => {
   assert.equal(site('<a href="https://github.com/Mingz6/feinwerk-auto">repo</a>').status, 0);
 });
 
+// A browser drops the default port and reads a backslash as a slash, so these open the Pages site and 404 there.
+// A trailing dot or another port is no address of the site at all.
+test("a Pages URL written with a port, a backslash or a trailing dot is not skipped as external", () => {
+  for (const href of [
+    "https://mingz6.github.io:443/feinwerk-auto/nope/",
+    "https://mingz6.github.io\\feinwerk-auto\\nope\\",
+    "https://mingz6.github.io./feinwerk-auto/nope/",
+    "https://mingz6.github.io./feinwerk-auto/book/",
+    "https://mingz6.github.io:8443/feinwerk-auto/book/",
+    "http://mingz6.github.io:443/feinwerk-auto/book/",
+  ]) {
+    const r = site(`<a href="${href}">m</a>`);
+    assert.equal(r.status, 1, href);
+    assert.match(r.out, /broken of/, href);
+  }
+  for (const href of ["https://mingz6.github.io:443/feinwerk-auto/book/#x", "https://mingz6.github.io\\feinwerk-auto\\book\\#x"]) {
+    assert.equal(site(`<a href="${href}">b</a>`).status, 0, href);
+  }
+  // A host that only starts with the Pages host is another site.
+  assert.equal(site('<a href="https://mingz6.github.io.example.com/feinwerk-auto/nope/">e</a>').status, 0);
+});
+
+// Inside a double-quoted attribute a serializer writes the quotes of a CSS url() as &quot;; a browser decodes them first.
+test("a url() or a link in an attribute is read after its entities are decoded", () => {
+  const extra = { "dist/a.png": "png", "dist/o'reilly/index.html": "<p>page</p>" };
+  for (const body of ['<div style="background:url(&quot;/feinwerk-auto/a.png&quot;)"></div>', "<div style=\"background:url(&#39;/feinwerk-auto/a.png&#39;)\"></div>", '<a href="/feinwerk-auto/o&#39;reilly/">o</a>']) {
+    const r = site(body, extra);
+    assert.equal(r.status, 0, `${body}\n${r.out}`);
+  }
+  const r = site('<div style="background:url(&quot;/feinwerk-auto/missing.png&quot;)"></div>', extra);
+  assert.equal(r.status, 1);
+  assert.match(r.out, /index\.html: \/feinwerk-auto\/missing\.png does not resolve/);
+  const svg = site('<svg aria-hidden="true"><rect fill="url(#nogradient)"></rect></svg>');
+  assert.equal(svg.status, 1);
+  assert.match(svg.out, /index\.html: #nogradient has no #nogradient/);
+});
+
 test("an empty or missing dist fails with the reason, not a pass or a stack trace", () => {
   for (const files of [{ "dist/.keep": "" }, { "dist/_astro/a.js": "" }, { "README.md": "" }] as Record<string, string>[]) {
     const r = check(files);
