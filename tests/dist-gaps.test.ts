@@ -88,6 +88,11 @@ const faults: [name: string, pattern: string | null, fault: Fault][] = [
   ],
   ["an inline module that imports a chunk missing from dist", BUDGET, beforeBodyEnd('<script type="module">import "/feinwerk-auto/_astro/missing.js";</script>')],
   [
+    "an inline module that imports a real chunk by a root path outside /feinwerk-auto/, a 404 on Pages",
+    BUDGET,
+    (d) => beforeBodyEnd(`<script type="module">import "/${pageModule(d)}";</script>`)(d),
+  ],
+  [
     "the page module lazy-loads a 24 KB chunk, written with backticks as the build writes it",
     BUDGET,
     (d) => {

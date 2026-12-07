@@ -262,7 +262,9 @@ const JS_BUDGET = 15 * 1024;
 const gz = (s: string | Buffer) => gzipSync(s, { level: 9 }).length;
 /** A module and everything it imports, each file once. */
 const moduleFiles = (src: string, seen = new Set<string>()): Set<string> => {
-  const file = join(DIST, src.replace(BASE, ""));
+  // Pages serves the site under BASE only: a script outside it is a 404, even when dist has a file by that name.
+  assert.ok(src.startsWith(BASE), `${src} is outside ${BASE}, a 404 on Pages`);
+  const file = join(DIST, src.slice(BASE.length));
   if (seen.has(file)) return seen;
   assert.ok(existsSync(file), `${src} is loaded but not in dist`);
   seen.add(file);
