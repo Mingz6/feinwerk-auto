@@ -82,6 +82,8 @@ const faults: [name: string, pattern: string | null, fault: Fault][] = [
   ["an inline module that imports a chunk missing from dist", BUDGET, beforeBodyEnd('<script type="module">import "/feinwerk-auto/_astro/missing.js";</script>')],
   ["a link to the Pages root with no path", LINKS, intoMain("about/index.html", '<a href="https://mingz6.github.io">Home</a>')],
   ["a link to the Pages root with a #main fragment", LINKS, intoMain("about/index.html", '<a href="https://mingz6.github.io#main">Home</a>')],
+  ["a video poster missing from dist", LINKS, intoMain("about/index.html", '<video poster="/feinwerk-auto/shop.jpg"></video>')],
+  ["an <object> whose data is missing from dist", LINKS, intoMain("about/index.html", '<object data="/feinwerk-auto/missing.svg" type="image/svg+xml"></object>')],
 ];
 
 test("control: an untouched copy of dist passes the address and budget tests and the link check", () => {
