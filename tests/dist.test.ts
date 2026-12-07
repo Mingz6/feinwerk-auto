@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { gzipSync } from "node:zlib";
+import { attrValues, unescape as decode } from "../scripts/html-read.mjs";
 import { en } from "../src/i18n/en.ts";
 import { fr } from "../src/i18n/fr.ts";
 import { zhHans } from "../src/i18n/zh-hans.ts";
@@ -32,9 +33,7 @@ const strips: Record<string, string> = {
 
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : [join(dir, f)]));
-const decode = (s: string) =>
-  s.replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-const srcsetUrls = (html: string) => [...html.matchAll(/\ssrcset="([^"]*)"/g)].flatMap((m) => m[1].split(",").map((c) => c.trim().split(/\s+/)[0]));
+const srcsetUrls = (html: string) => attrValues(html, "srcset").flatMap((v: string) => v.split(",").map((c) => c.trim().split(/\s+/)[0]));
 const cssUrls = (code: string) => [...code.matchAll(/url\(\s*["']?([^"')]*)/g)].map((m) => m[1]);
 // A North American number in any common format, with plain or no-break spaces and hyphens.
 const PHONE = /(?<!\d)(?:\+?1[\s.\-\u2011]?)?\(?\d{3}\)?[\s.\-\u2011]\d{3}[\s.\-\u2011]\d{4}(?!\d)/g;
@@ -191,9 +190,11 @@ test("no maker logo: only the favicon, touch icon and share cards are image file
 
 // An image from elsewhere would dodge the file allowlist above; nothing else on the site loads from another host either.
 // Read the way a browser reads it: attribute values decoded, each rel token, @import, and the imports of every module.
+// Attributes are found by their own names and url() anywhere in the page, as the link check reads them (scripts/html-read.mjs).
 test("no page or stylesheet loads an image, script, font or style from another site", () => {
   const LOADS = new Set(["stylesheet", "preload", "modulepreload", "icon", "apple-touch-icon", "manifest"]);
-  const css = (code: string) => [...cssUrls(code), ...[...code.matchAll(/@import\s+["']([^"']*)/g)].map((m) => m[1])];
+  const cssImports = (code: string) => [...code.matchAll(/@import\s*["']([^"']*)/g)].map((m) => m[1]);
+  const css = (code: string) => [...cssUrls(code), ...cssImports(code)];
   const imports = (code: string) => [...code.matchAll(/\b(?:import|export)\s*(?:[\w$*{}\s,]*?from\s*)?\(?\s*["'`]([^"'`]*)["'`]/g)].map((m) => m[1]);
   for (const file of walk(DIST).filter((f) => /\.(html|css|m?js)$/.test(f))) {
     const code = readFileSync(file, "utf8");
@@ -201,16 +202,16 @@ test("no page or stylesheet loads an image, script, font or style from another s
     if (file.endsWith(".css")) loads = css(code);
     else if (!file.endsWith(".html")) loads = imports(code);
     else {
-      const attrs = [...code.matchAll(/\s([\w:-]+)="([^"]*)"/g)].map((m) => [m[1].toLowerCase(), decode(m[2])]);
       const rels = (tag: string) => (attr(tag, "rel") ?? "").toLowerCase().split(/\s+/);
-      const links = [...code.matchAll(/<link\b[^>]*>/g)].filter((m) => rels(m[0]).some((r) => LOADS.has(r))).map((m) => decode(attr(m[0], "href") ?? ""));
+      const links = [...code.matchAll(/<link\b[^>]*>/g)].filter((m) => rels(m[0]).some((r) => LOADS.has(r))).flatMap((m) => attrValues(m[0], "href"));
       const styles = [...code.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]);
       const scripts = [...code.matchAll(/<script\b(?![^>]*\bsrc=)(?![^>]*application\/(?:ld\+)?json)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
       loads = [
-        ...attrs.filter(([name]) => name === "src" || name === "poster").map(([, value]) => value),
-        ...attrs.filter(([name]) => name === "srcset").flatMap(([, value]) => srcsetUrls(` srcset="${value}"`)),
-        ...attrs.flatMap(([, value]) => cssUrls(value)),
-        ...styles.flatMap(css),
+        ...attrValues(code, "src", "poster"),
+        ...srcsetUrls(code),
+        // <style> blocks, scripts, style="" and an SVG fill, with url(&quot;...&quot;) decoded to url("...").
+        ...cssUrls(decode(code)),
+        ...styles.flatMap(cssImports),
         ...scripts.flatMap(imports),
         ...links,
       ];
