@@ -1,5 +1,8 @@
-// Faults that got past dist.test.ts or the link check before they were tightened (Mini run R248, 2026-12-07).
-// Each case copies dist, plants one fault in the copy and expects the check that guards it to fail. Run after `npm run build`.
+// Faults planted into a copy of dist, found by Mini run R248 and the reviews of its merge (2026-12-07).
+// Most got past dist.test.ts or the link check until those were tightened. The two Pages-root links and the missing
+// poster were already caught on main and stay as guards. Each case copies dist, plants one fault in the copy and expects
+// the check that guards it to fail; the "let through" cases at the end are changes that are no fault, which the same
+// checks must pass. Run after `npm run build`.
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
