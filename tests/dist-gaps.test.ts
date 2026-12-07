@@ -53,6 +53,17 @@ const faults: [name: string, pattern: string | null, fault: Fault][] = [
   ["a postal code on the page", ADDRESS, intoMain("index.html", "<p>Vancouver, BC V6K 2E9</p>")],
   ["a French street address", ADDRESS, intoMain("index.html", "<p>1234, rue Main, Vancouver</p>")],
   [
+    "a real address in JSON-LD",
+    ADDRESS,
+    (d) =>
+      edit(
+        d,
+        "index.html",
+        /<\/head>/,
+        '<script type="application/ld+json">{"@context":"https://schema.org","@type":"AutoRepair","address":{"@type":"PostalAddress","streetAddress":"2150 W Broadway","addressLocality":"Vancouver","postalCode":"V6K 2E9"}}</script>$&',
+      ),
+  ],
+  [
     "an inline module that imports a 24 KB chunk",
     BUDGET,
     (d) => { bigChunk(d); beforeBodyEnd('<script type="module">import "/feinwerk-auto/_astro/big.js";</script>')(d); },

@@ -41,6 +41,18 @@ const POSTAL_CODE = /\b[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPR
 // "2150 W Broadway", "1500 West Georgia St", "1234, rue Main": a number, then a street name with its type.
 const STREET_ADDRESS =
   /\b\d{1,5}[A-Z]?,?\s+(?:(?:[NSEW]\.?\s+)?(?:\p{Lu}[\p{L}'.-]*\s+){0,3}(?:St|Street|Ave|Avenue|Way|Rd|Road|Blvd|Boulevard|Dr|Drive|Hwy|Highway|Cres|Crescent|Pl|Place|Ln|Lane|Ct|Court|Broadway|Kingsway)\b|(?:rue|avenue|boulevard|chemin|route)\s+\p{Lu})/gu;
+/** Every string in a page's JSON blocks (the i18n strings the page script shows, JSON-LD), or the raw text when a block doesn't parse. */
+const jsonText = (html: string) =>
+  [...html.matchAll(/<script\b[^>]*application\/(?:ld\+)?json[^>]*>([\s\S]*?)<\/script>/g)]
+    .map((m) => {
+      const strings = (v: unknown): string[] => (typeof v === "string" ? [v] : v && typeof v === "object" ? Object.values(v).flatMap(strings) : []);
+      try {
+        return strings(JSON.parse(m[1])).join(" ");
+      } catch {
+        return m[1];
+      }
+    })
+    .join(" ");
 
 assert.ok(existsSync(DIST), "dist/ is missing: run `npm run build` first");
 const pages = walk(DIST).filter((f) => f.endsWith(".html"));
@@ -97,8 +109,9 @@ for (const file of pages) {
     for (const n of decode(html).matchAll(PHONE)) assert.equal(n[0].replace(/\D/g, "").slice(-10), "6045550148", n[0]);
     assert.ok(html.includes("88 Sample Way"));
     // The sample address has no postal code, so any postal code or other street address on a page is a real one.
+    // Script blocks go, but not their JSON: a JSON-LD address is what a search engine reads.
     const shown = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "");
-    const words = `${decode(shown.replace(/<[^>]*>/g, " "))} ${[...shown.matchAll(/\s(?:content|alt|title|aria-label)="([^"]*)"/g)].map((m) => decode(m[1])).join(" ")}`;
+    const words = `${decode(shown.replace(/<[^>]*>/g, " "))} ${[...shown.matchAll(/\s(?:content|alt|title|aria-label)="([^"]*)"/g)].map((m) => decode(m[1])).join(" ")} ${jsonText(html)}`;
     assert.doesNotMatch(words, POSTAL_CODE, "a Canadian postal code");
     const streets = [...words.matchAll(STREET_ADDRESS)].map((m) => m[0]).filter((s) => s !== "88 Sample Way");
     assert.deepEqual(streets, [], "a street address other than the sample one");
