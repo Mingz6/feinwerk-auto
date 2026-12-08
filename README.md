@@ -28,7 +28,7 @@ Measured on the live site, 19 Nov 2026, Lighthouse 13.6.0, Slow 4G and 4× CPU s
 | [Book](https://mingz6.github.io/feinwerk-auto/book/) | 100 | 100 | 100 | 0.8 s | 0 | 0 ms | 168 KB |
 
 The bars (PLAN.md, Quality bar): the three scores at 100, LCP (Largest Contentful Paint) ≤ 1.8 s, CLS (Cumulative Layout Shift) ≤ 0.05, blocking time ≤ 100 ms, the home page ≤ 500 KB. SEO scores 63 on purpose: `noindex` keeps a fictional shop out of search results.
-CI runs the same check on every push against a local preview (`lighthouserc.json`): layout shift, weight, accessibility and best practices must pass on every run, performance, LCP and blocking time on the median of 3.
+CI runs the same check on every push against a local preview (`lighthouserc.json`): layout shift, weight, accessibility and best practices must pass on every run, performance, LCP and blocking time on the median of 5.
 
 ## Languages
 
