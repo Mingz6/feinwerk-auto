@@ -120,6 +120,22 @@ const faults: [name: string, pattern: string | null, fault: Fault][] = [
       edit(d, pageModule(d), /$/, ';if(location.hash==="#heavy")import(`./big.js`);');
     },
   ],
+  [
+    "the page module starts a 24 KB module worker, written as the build writes it",
+    BUDGET,
+    (d) => {
+      bigChunk(d);
+      edit(d, pageModule(d), /$/, ";new Worker(new URL(`/feinwerk-auto/_astro/big.js`,import.meta.url),{type:`module`});");
+    },
+  ],
+  [
+    "the page module starts a 24 KB worker by a relative path, with a build hint in a comment",
+    BUDGET,
+    (d) => {
+      bigChunk(d);
+      edit(d, pageModule(d), /$/, ';new Worker(/* @vite-ignore */ "./big.js");');
+    },
+  ],
   ["a link to the Pages root with no path", LINKS, intoMain("about/index.html", '<a href="https://mingz6.github.io">Home</a>')],
   ["a link to the Pages root with a #main fragment", LINKS, intoMain("about/index.html", '<a href="https://mingz6.github.io#main">Home</a>')],
   ["a video poster missing from dist", LINKS, intoMain("about/index.html", '<video poster="/feinwerk-auto/shop.jpg"></video>')],
