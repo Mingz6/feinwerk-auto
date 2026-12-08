@@ -43,6 +43,18 @@ const MUST_PASS = [
   '<meta name="theme-color" content="#A1B2C3">',
   '<meta name="google-site-verification" content="K2M4P6-qT9xZ3vB1nL8wR0aYcE">',
   '<meta name="google-site-verification" content="qT9-K2M4P6-xZ3vB1nL8wR0aYc">',
+  // The same in lower case, which the scan reads too, and part numbers, chassis and model codes, VINs and tyre sizes.
+  '<meta name="theme-color" content="#e0e0e0">',
+  '<meta name="theme-color" content="#a1b2c3">',
+  '<meta name="google-site-verification" content="k2m4p6-qt9xz3vb1nl8wr0ayce">',
+  '<meta name="google-site-verification" content="qt9-k2m4p6–xz3vb1nl8wr0ayc">',
+  "<p>Oil filter 11 42 8 575 211, cabin filter 64 11 9 237 555, VW 06L 115 562 B.</p>",
+  "<p>E46 M3, F80 M3, G80 M3 with the S58B30T0; N55B30A and B58B30M1 engines.</p>",
+  "<p>x5 e70, z4 e89, m3 e46: chassis codes as a forum writes them.</p>",
+  "<p>Audi B9 S4, C8 A6, 8V RS3, A4B9 2.0T; VW Mk7 GTI, EA888 Gen3B.</p>",
+  "<p>VIN WBA3A5C51DF123456, or wba3a5c51df123456 in lower case.</p>",
+  "<p>245/40 R18 97Y, 275/35ZR19, P215/65R15 95H, 205/55 R16 91V.</p>",
+  "<p>Pads A2C4E6-01 and the rotor kit 4G0-615-301-AH.</p>",
   "<h3>5 Checks Before Your Road Trip</h3>",
   "<h3>3 Ways To Drive Safer In Snow</h3>",
   "<h3>7 Tips For Highway Driving At Night</h3>",
@@ -146,6 +158,18 @@ const MUST_FAIL = [
   "<p>Vancouver BC V5T3E1</p>",
   "<address>Unit 5<br>1234 Main St<br>Vancouver BC<br>V5T 3E1</address>",
   "<p>1234 Main St. Vancouver BC V5T 3E1 Canada</p>",
+  "<p>vancouver bc v5t 3e1</p>",
+  '<input name="postal" placeholder="v5t 3e1">',
+  "<p>V5T–3E1</p>",
+  "<!-- old footer: 1234 Main St, Vancouver, BC V5T 3E1 -->",
+  // Lower or mixed case, any dash, a tab, and in a comment left in the page.
+  "<p>v6k2e9</p>",
+  "<p>Vancouver BC V5t 3e1</p>",
+  "<p>V5T‑3E1</p>",
+  "<p>V5T—3E1</p>",
+  "<p>V5T−3E1</p>",
+  "<p>V5T\t3E1</p>",
+  "<footer><!--\n  Vancouver, BC V6K 2E9\n--></footer>",
 ];
 
 test("ordinary copy holds no postal code", () => {

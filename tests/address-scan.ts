@@ -2,8 +2,8 @@
 // Kept on its own so tests/address-scan.test.ts can run text that must pass and text that must fail against it without a build.
 //
 // It fails a page only on something exact, since it gates the owner's edits:
-// - any Canadian postal code a visitor or a crawler reads (text, the attributes in SHOWN, JSON blocks): the sample address
-//   has none, so any postal code is a real one;
+// - any Canadian postal code a visitor or a crawler reads (text, the attributes in SHOWN, JSON blocks, comments), in any
+//   case and with a space, a dash or nothing between its halves: the sample address has none, so any postal code is a real one;
 // - a JSON-LD streetAddress other than the sample street, or a JSON-LD postalCode;
 // - a street other than the sample one in a place the site renders its address (the footer, the Visit block, the About card).
 // What it does NOT catch: a street address with no postal code in free text ("Visit us at 2150 W Broadway"). Guessing at
@@ -22,8 +22,10 @@ const collapse = (s: string) => s.replace(/\s+/g, " ").trim();
 /** The street of a rendered address, "88 Sample Way, Vancouver, BC": the part before the first comma. */
 export const streetOf = (address: string) => collapse(address.split(",")[0]);
 
-// "V6K 2E9", "V6K2E9", "V6K-2E9". Not inside a longer token or after a #: "#E0E0E0" is a colour, "…-K2M4P6-…" a verification key.
-const POSTAL_CODE = /(?<![#\w-])[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z][ -]?\d[ABCEGHJ-NPRSTV-Z]\d(?![\w-])/g;
+// "V6K 2E9", "v6k 2e9", "V6K2E9", "V6K-2E9", "V6K–2E9": any case, and one space of any kind, one dash of any kind, or nothing
+// between the halves. Not inside a longer token or after a #: "#E0E0E0" is a colour, "…-K2M4P6-…" a verification key.
+const DASH = "\\-\\u2010-\\u2015\\u2212";
+const POSTAL_CODE = new RegExp(`(?<![#\\w${DASH}])[ABCEGHJ-NPRSTVXY]\\d[ABCEGHJ-NPRSTV-Z][\\s${DASH}]?\\d[ABCEGHJ-NPRSTV-Z]\\d(?![\\w${DASH}])`, "gi");
 
 // Phrasing tags join text as a browser shows it ("88 <b>Sample</b> Way"). Any other tag ends a run of text,
 // so a date in one element doesn't run into the heading or the review after it ("Oct 28, 2026" + "Road salt…").
@@ -33,18 +35,20 @@ const SHOWN = new Set(["content", "alt", "title", "aria-label", "placeholder", "
 const isSpace = (c: string | undefined) => c === " " || c === "\n" || c === "\t" || c === "\r" || c === "\f";
 const TAG_NAME = /<(\/?)([a-z][^\s/>]*)/iy;
 
-export type Page = { text: string; attrs: string[]; json: { type: string; body: string }[] };
+export type Page = { text: string; attrs: string[]; json: { type: string; body: string }[]; comments: string[] };
 
 /**
  * A built page in one pass, the way a browser's tokenizer reads it: its text, the values of the attributes in SHOWN,
- * and the body and type of each JSON script block. Script and style bodies are not text.
- * Every search moves forward from where the last one stopped, so the time is in proportion to the page's length
- * whatever it holds. A tag, a quoted value or a comment that never closes ends the page there, as it does in a browser.
+ * the body and type of each JSON script block, and its comments, which ship in the page source. Script and style
+ * bodies are not text. Every search moves forward from where the last one stopped, so the time is in proportion to
+ * the page's length whatever it holds. A tag or a quoted value that never closes ends the page there, as it does in
+ * a browser, and a comment that never closes runs to the end.
  */
 export const readPage = (html: string): Page => {
   const text: string[] = [];
   const attrs: string[] = [];
   const json: Page["json"] = [];
+  const comments: string[] = [];
   const lower = html.toLowerCase();
   const n = html.length;
   let i = 0;
@@ -57,6 +61,7 @@ export const readPage = (html: string): Page => {
     text.push(html.slice(i, lt));
     if (html.startsWith("<!--", lt)) {
       const end = html.indexOf("-->", lt + 4);
+      comments.push(html.slice(lt + 4, end < 0 ? n : end));
       if (end < 0) break;
       i = end + 3;
       continue;
@@ -123,7 +128,7 @@ export const readPage = (html: string): Page => {
     }
     text.push(PHRASING.has(name) ? " " : " | ");
   }
-  return { text: decode(text.join("")), attrs, json };
+  return { text: decode(text.join("")), attrs, json, comments };
 };
 
 /** Every string in a page's JSON blocks (the i18n strings the page script shows, JSON-LD), or the raw text when a block doesn't parse. */
@@ -138,12 +143,13 @@ const jsonStrings = (page: Page) =>
   });
 
 /**
- * Every postal code a person or a search engine reads on a page: in its text, the attributes that hold text and the
- * strings of its JSON blocks. Each run of text, each attribute value and each JSON string is read on its own (joined
- * with " | ", which no postal code crosses), and any run of spaces, no-break ones included, reads as one space.
+ * Every postal code a person or a search engine reads on a page: in its text, the attributes that hold text, the
+ * strings of its JSON blocks and its comments. Each run of text, each attribute value, each JSON string and each comment
+ * is read on its own (joined with " | ", which no postal code crosses), and any run of spaces, no-break ones included,
+ * reads as one space.
  */
 export const postalCodesIn = (html: string, page = readPage(html)): string[] => {
-  const read = [page.text, ...page.attrs, ...jsonStrings(page)].join(" | ").replace(/\s+/g, " ");
+  const read = [page.text, ...page.attrs, ...jsonStrings(page), ...page.comments].join(" | ").replace(/\s+/g, " ");
   return [...read.matchAll(POSTAL_CODE)].map((m) => m[0]);
 };
 
