@@ -28,7 +28,7 @@ Measured on the live site, 19 Nov 2026, Lighthouse 13.6.0, Slow 4G and 4× CPU s
 | [Book](https://mingz6.github.io/feinwerk-auto/book/) | 100 | 100 | 100 | 0.8 s | 0 | 0 ms | 168 KB |
 
 The bars (PLAN.md, Quality bar): the three scores at 100, LCP (Largest Contentful Paint) ≤ 1.8 s, CLS (Cumulative Layout Shift) ≤ 0.05, blocking time ≤ 100 ms, the home page ≤ 500 KB. SEO scores 63 on purpose: `noindex` keeps a fictional shop out of search results.
-CI runs the same check on every push against a local preview (`lighthouserc.json`): layout shift, weight, accessibility and best practices must pass on every run, performance, LCP and blocking time on the median of 3.
+CI runs the same check on every push against a local preview (`lighthouserc.json`): layout shift, weight, accessibility and best practices must pass on every run, performance, LCP and blocking time on the median of 5.
 
 ## Languages
 
@@ -95,7 +95,7 @@ Locally, start `npx astro preview --port 4391` first and run Playwright with `PW
 
 ## Gates
 
-Every push runs `.github/workflows/ci.yml` on ubuntu: type check, 881 unit, build-output and docs tests, HTML validation, a link check (5,304 internal links on 73 pages), 111 end-to-end tests, 48 screenshot diffs, 120 axe runs (the same 48, plus every other page type in both themes on phone and desktop) and Lighthouse CI. Pushes to `main` and `phase-*` deploy to Pages only when all of it passes.
+Every push runs `.github/workflows/ci.yml` on ubuntu: type check, 911 unit, build-output and docs tests, HTML validation, a link check (5,304 internal links on 73 pages), 111 end-to-end tests, 48 screenshot diffs, 120 axe runs (the same 48, plus every other page type in both themes on phone and desktop) and Lighthouse CI. Pushes to `main` and `phase-*` deploy to Pages only when all of it passes.
 
 Two checks were meant to be manual: the real-device pass (an iPhone on iOS 16 or 17 and a current Android, VoiceOver on the 廣東話 page) and a native speaker's read of the French and Cantonese text. Neither has been done by a person yet. On 30 Nov 2026 two stand-ins were run instead, which is enough for a demo: an AI-assisted read of the three non-English languages against the English, each suggestion checked by a second pass (119 changes), and an emulated iPhone 15 (WebKit) and Pixel 7 (Chromium) run over every language and theme. Details in [docs/decisions.md](docs/decisions.md#after-launch).
 

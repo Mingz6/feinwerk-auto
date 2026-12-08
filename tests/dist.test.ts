@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { gzipSync } from "node:zlib";
 import { attrValues, unescape as decode } from "../scripts/html-read.mjs";
+import { FOOTER, jsonLdFaults, postalCodesIn, SAMPLE_STREET, shownAddresses, streetOf } from "./address-scan.ts";
 import { en } from "../src/i18n/en.ts";
 import { fr } from "../src/i18n/fr.ts";
 import { zhHans } from "../src/i18n/zh-hans.ts";
@@ -69,9 +70,10 @@ for (const file of pages) {
 
   test(`${name}: footer disclaimer in the page language`, () => {
     const footer = html.match(/<footer\b[\s\S]*?<\/footer>/)?.[0] ?? "";
-    const p = footer.match(/<p\b[^>]*\bdata-disclaimer\b[^>]*>([\s\S]*?)<\/p>/);
-    assert.ok(p, "no disclaimer in <footer>");
-    assert.equal(decode(p[1]).trim(), disclaimers[lang], lang);
+    // Every one, not only the first: a second disclaimer in another language shows on the page too.
+    const ps = [...footer.matchAll(/<p\b[^>]*\bdata-disclaimer\b[^>]*>([\s\S]*?)<\/p>/g)];
+    assert.ok(ps.length, "no disclaimer in <footer>");
+    for (const p of ps) assert.equal(decode(p[1]).trim(), disclaimers[lang], lang);
   });
 
   test(`${name}: footer links the public repo, in English, labelled in the page language`, () => {
@@ -92,6 +94,17 @@ for (const file of pages) {
     for (const tel of html.matchAll(/href="(?:tel|sms):([^"]+)"/g)) assert.equal(tel[1], "+16045550148");
     for (const n of decode(html).matchAll(PHONE)) assert.equal(n[0].replace(/\D/g, "").slice(-10), "6045550148", n[0]);
     assert.ok(html.includes("88 Sample Way"));
+    // Only exact faults fail a page (tests/address-scan.ts): a street address with no postal code in free text is not caught.
+    assert.deepEqual(
+      postalCodesIn(html),
+      [],
+      "a postal code: the sample address has none, so any postal code is a real one. Copy that is no postal code: add its line to MUST_PASS in tests/address-scan.test.ts, then fix tests/address-scan.ts",
+    );
+    // JSON-LD, and each place the site renders its address. The footer is on every page.
+    assert.deepEqual(jsonLdFaults(html), [], "JSON-LD with a street other than the sample one, or a postal code");
+    const shown = shownAddresses(html);
+    assert.ok(shown.some((s) => s.where === FOOTER), `${FOOTER} is missing`);
+    assert.deepEqual(shown.filter((s) => streetOf(s.address) !== SAMPLE_STREET), [], "an address the site renders that is not the sample one");
   });
 }
 
@@ -255,22 +268,51 @@ const JS_BUDGET = 15 * 1024;
 const gz = (s: string | Buffer) => gzipSync(s, { level: 9 }).length;
 /** A module and everything it imports, each file once. */
 const moduleFiles = (src: string, seen = new Set<string>()): Set<string> => {
-  const file = join(DIST, src.replace(BASE, ""));
+  // Pages serves the site under BASE only: a script outside it is a 404, even when dist has a file by that name.
+  assert.ok(src.startsWith(BASE), `${src} is outside ${BASE}, a 404 on Pages`);
+  const file = join(DIST, src.slice(BASE.length));
   if (seen.has(file)) return seen;
+  assert.ok(existsSync(file), `${src} is loaded but not in dist`);
   seen.add(file);
-  const code = readFileSync(file, "utf8");
-  for (const m of code.matchAll(/(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+\.js)["']/g)) moduleFiles(join(BASE, relative(DIST, join(file, "..", m[1]))), seen);
+  followImports(readFileSync(file, "utf8"), file, seen);
   return seen;
 };
-const pageJs = (html: string) => {
-  const inline = [...html.matchAll(/<script\b(?![^>]*\bsrc=)(?![^>]*application\/json)[^>]*>([\s\S]*?)<\/script>/g)].reduce((n, m) => n + gz(m[1]), 0);
+/**
+ * Static and dynamic imports in `code` from `file`: relative ones resolve against the file, root-relative ones are already URLs.
+ * A lazy chunk counts: the budget is every script a page can load (PLAN.md: under 15 KB per page), not what it runs before a click,
+ * and the lazy-import fault in dist-faults.test.ts holds that. The build writes a lazy import with backticks, import(`./x.js`).
+ * A worker's script counts too: the build writes new Worker(new URL(`/…/_astro/w-….js`, import.meta.url), …).
+ * A template with ${…} in it is a path worked out at run time, which a scan can't follow.
+ */
+const followImports = (code: string, file: string, seen: Set<string>) => {
+  for (const m of code.matchAll(/(?:(?:from|import)\s*\(?|\bnew\s+(?:URL|Worker|SharedWorker)\s*\()\s*(?:\/\*[^*]*\*\/\s*)?["'`]((?:\.{1,2})?\/[^"'`]+\.js)["'`]/g)) {
+    if (m[1].includes("${")) continue;
+    moduleFiles(m[1].startsWith("/") ? m[1] : join(BASE, relative(DIST, join(file, "..", m[1]))), seen);
+  }
+};
+const pageJs = (html: string, file: string) => {
   const files = new Set<string>();
-  for (const m of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)) moduleFiles(m[1], files);
+  let inline = 0;
+  for (const m of html.matchAll(/<script\b(?![^>]*\bsrc=)(?![^>]*application\/json)([^>]*)>([\s\S]*?)<\/script>/g)) {
+    inline += gz(m[2]);
+    // Astro only inlines scripts that import nothing, but a hand-written `is:inline` module can import a chunk.
+    // Comments are read as code: an import left in one counts, or fails as missing from dist. Telling a comment
+    // from a // inside a string or a regex takes a JavaScript tokenizer, and a guess hid real imports (second review).
+    if (/\btype="module"/.test(m[1])) followImports(m[2], file, files);
+  }
+  for (const m of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)) moduleFiles(scriptPath(m[1], file), files);
   return inline + [...files].reduce((n, f) => n + gz(readFileSync(f)), 0);
+};
+const PAGES_ORIGIN = "https://mingz6.github.io";
+/** The path a browser asks Pages for when `page` loads a script from `src`: a relative src resolves against the page's own URL. */
+const scriptPath = (src: string, page: string) => {
+  const url = new URL(src, `${PAGES_ORIGIN}${BASE}${relative(DIST, page)}`);
+  assert.equal(url.origin, PAGES_ORIGIN, `${src} is loaded from another site, where the budget can't weigh it`);
+  return url.pathname;
 };
 
 test(`every page ships under ${JS_BUDGET / 1024} KB of JavaScript, gzipped`, () => {
-  const sizes = pages.map((f) => [relative(DIST, f), pageJs(readFileSync(f, "utf8"))] as const).sort((a, b) => b[1] - a[1]);
+  const sizes = pages.map((f) => [relative(DIST, f), pageJs(readFileSync(f, "utf8"), f)] as const).sort((a, b) => b[1] - a[1]);
   console.log(`page JavaScript, gzipped: largest ${sizes[0][0]} ${(sizes[0][1] / 1024).toFixed(1)} KB, smallest ${sizes.at(-1)![0]} ${(sizes.at(-1)![1] / 1024).toFixed(1)} KB`);
   for (const [name, size] of sizes) assert.ok(size < JS_BUDGET, `${name}: ${size} bytes`);
 });

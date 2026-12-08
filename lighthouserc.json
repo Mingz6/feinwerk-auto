@@ -7,7 +7,7 @@
         "http://127.0.0.1:4322/feinwerk-auto/",
         "http://127.0.0.1:4322/feinwerk-auto/book/"
       ],
-      "numberOfRuns": 3,
+      "numberOfRuns": 5,
       "settings": {
         "chromeFlags": "--no-sandbox",
         "formFactor": "mobile",
