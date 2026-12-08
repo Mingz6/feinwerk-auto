@@ -4,7 +4,7 @@
 // It fails a page only on something exact, since it gates the owner's edits:
 // - any Canadian postal code a visitor or a crawler reads (text, the attributes in SHOWN, JSON blocks, comments), in any
 //   case and with a space, a dash or nothing between its halves: the sample address has none, so any postal code is a real one;
-// - a JSON-LD streetAddress other than the sample street, or a JSON-LD postalCode;
+// - a JSON-LD streetAddress (or plain-text address) other than the sample street, or a JSON-LD postalCode;
 // - a street other than the sample one in a place the site renders its address (the footer, the Visit block, the About card).
 // What it does NOT catch: a street address with no postal code in free text ("Visit us at 2150 W Broadway"). Guessing at
 // street shapes failed one line in ten of ordinary copy and still missed one real address in four (second review), so it went.
@@ -155,7 +155,8 @@ export const postalCodesIn = (html: string, page = readPage(html)): string[] => 
 
 /**
  * What a page's JSON-LD says that the sample doesn't: every streetAddress must be the sample street (after trimming and
- * collapsing spaces), and the sample has no postal code, so a postalCode with anything in it is a real one.
+ * collapsing spaces), as must the street of an address written as plain text, and the sample has no postal code, so a
+ * postalCode with anything in it is a real one.
  * A block that doesn't parse is skipped here, as a crawler skips it; its text still goes through the postal-code scan.
  */
 export const jsonLdFaults = (html: string, page = readPage(html)): string[] =>
@@ -174,6 +175,7 @@ export const jsonLdFaults = (html: string, page = readPage(html)): string[] =>
         else if (v && typeof v === "object")
           for (const [key, value] of Object.entries(v)) {
             if (key === "streetAddress" && collapse(String(value)) !== SAMPLE_STREET) faults.push(`streetAddress ${JSON.stringify(value)}`);
+            else if (key === "address" && typeof value === "string" && streetOf(value) !== SAMPLE_STREET) faults.push(`address ${JSON.stringify(value)}`);
             else if (key === "postalCode" && collapse(String(value ?? "")) !== "") faults.push(`postalCode ${JSON.stringify(value)}`);
             else walk(value);
           }

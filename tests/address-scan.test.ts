@@ -222,9 +222,11 @@ const shop = (address: unknown) => ld({ "@context": "https://schema.org", "@type
 /** JSON-LD a crawler reads: only the sample street, and no postal code. */
 const JSON_LD_PASS = [
   shop({ "@type": "PostalAddress", streetAddress: "88 Sample Way", addressLocality: "Vancouver", addressRegion: "BC" }),
-  shop({ "@type": "PostalAddress", streetAddress: " 88  Sample Way ", addressLocality: "Vancouver" }),
+  shop({ "@type": "PostalAddress", streetAddress: " 88  Sample\u00a0Way ", addressLocality: "Vancouver" }),
   // site.json's postal code is "", and an empty one names no place.
   shop({ "@type": "PostalAddress", streetAddress: "88 Sample Way", postalCode: "" }),
+  // schema.org lets an address be plain text: its street, the part before the first comma, is compared.
+  shop("88 Sample Way, Vancouver, BC"),
   ld({ "@type": "WebPage", name: "Brakes" }),
   // Not JSON-LD: the page script's strings. The postal-code scan reads them; this check is for what a crawler takes as an address.
   '<script type="application/json">{"streetAddress":"2150 W Broadway"}</script>',
@@ -239,6 +241,8 @@ const JSON_LD_FAIL = [
   shop({ "@type": "PostalAddress", streetAddress: "2150 W BROADWAY" }),
   ld({ "@graph": [{ "@type": "WebPage" }, { "@type": "AutoRepair", address: { streetAddress: "8888 No 3 Rd" } }] }),
   ld([{ "@type": "Place", address: { "@type": "PostalAddress", postalCode: "V5T3E1" } }]),
+  shop("13450 104 Ave, Surrey, BC"),
+  shop("2150 W Broadway"),
 ];
 
 test("JSON-LD names only the sample street and no postal code", () => {
