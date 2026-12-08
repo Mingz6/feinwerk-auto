@@ -114,6 +114,11 @@ const faults: [name: string, pattern: string | null, fault: Fault][] = [
       beforeBodyEnd('<script type="module">const api = "https://api.example.com//v1"; import "/feinwerk-auto/_astro/big.js";</script>')(d);
     },
   ],
+  [
+    "a page in a folder loads its module by a relative src, which resolves under that folder: a 404 on Pages",
+    BUDGET,
+    (d) => edit(d, "about/index.html", /(<script\b[^>]*\bsrc=")\/feinwerk-auto\/(_astro\/)/, "$1$2"),
+  ],
   ["an inline module that imports a chunk missing from dist", BUDGET, beforeBodyEnd('<script type="module">import "/feinwerk-auto/_astro/missing.js";</script>')],
   [
     "an inline module that imports a real chunk by a root path outside /feinwerk-auto/, a 404 on Pages",
@@ -177,6 +182,8 @@ for (const [name, pattern, fault] of faults) {
 // Changes that are no fault: the same checks must still pass with them.
 const harmless: [name: string, pattern: string | null, change: Fault][] = [
   ["the page module lazy-loads a chunk by a path worked out at run time", BUDGET, (d) => edit(d, pageModule(d), /$/, ';const n="x";if(location.hash==="#x")import(`./${n}.js`);')],
+  // At the site's root a relative src finds the same file a browser does.
+  ["index.html loads its module by a relative src", BUDGET, (d) => edit(d, "index.html", /(<script\b[^>]*\bsrc=")\/feinwerk-auto\/(_astro\/)/, "$1$2")],
 ];
 
 for (const [name, pattern, change] of harmless) {

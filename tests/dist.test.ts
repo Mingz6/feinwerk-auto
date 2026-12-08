@@ -300,8 +300,15 @@ const pageJs = (html: string, file: string) => {
     // from a // inside a string or a regex takes a JavaScript tokenizer, and a guess hid real imports (second review).
     if (/\btype="module"/.test(m[1])) followImports(m[2], file, files);
   }
-  for (const m of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)) moduleFiles(m[1], files);
+  for (const m of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)) moduleFiles(scriptPath(m[1], file), files);
   return inline + [...files].reduce((n, f) => n + gz(readFileSync(f)), 0);
+};
+const PAGES_ORIGIN = "https://mingz6.github.io";
+/** The path a browser asks Pages for when `page` loads a script from `src`: a relative src resolves against the page's own URL. */
+const scriptPath = (src: string, page: string) => {
+  const url = new URL(src, `${PAGES_ORIGIN}${BASE}${relative(DIST, page)}`);
+  assert.equal(url.origin, PAGES_ORIGIN, `${src} is loaded from another site, where the budget can't weigh it`);
+  return url.pathname;
 };
 
 test(`every page ships under ${JS_BUDGET / 1024} KB of JavaScript, gzipped`, () => {
