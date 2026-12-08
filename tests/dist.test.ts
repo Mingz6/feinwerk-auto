@@ -296,10 +296,9 @@ const pageJs = (html: string, file: string) => {
   for (const m of html.matchAll(/<script\b(?![^>]*\bsrc=)(?![^>]*application\/json)([^>]*)>([\s\S]*?)<\/script>/g)) {
     inline += gz(m[2]);
     // Astro only inlines scripts that import nothing, but a hand-written `is:inline` module can import a chunk.
-    // Its comments go first: `// was: import "…/old.js"` loads nothing. A // after a colon or a quote is a URL, not a comment.
-    // Chunks keep theirs: they are minified onto one line, where a // inside a string would cut off the rest.
-    const code = m[2].replace(/\/\*[\s\S]*?\*\/|(^|[^:"'`\\])\/\/[^\n]*/g, "$1");
-    if (/\btype="module"/.test(m[1])) followImports(code, file, files);
+    // Comments are read as code: an import left in one counts, or fails as missing from dist. Telling a comment
+    // from a // inside a string or a regex takes a JavaScript tokenizer, and a guess hid real imports (second review).
+    if (/\btype="module"/.test(m[1])) followImports(m[2], file, files);
   }
   for (const m of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)) moduleFiles(m[1], files);
   return inline + [...files].reduce((n, f) => n + gz(readFileSync(f)), 0);

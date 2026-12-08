@@ -106,6 +106,14 @@ const faults: [name: string, pattern: string | null, fault: Fault][] = [
       writeFileSync(path, `import "/feinwerk-auto/_astro/big.js";${readFileSync(path, "utf8")}`);
     },
   ],
+  [
+    "an inline module that imports a 24 KB chunk after a URL with a double slash in its path",
+    BUDGET,
+    (d) => {
+      bigChunk(d);
+      beforeBodyEnd('<script type="module">const api = "https://api.example.com//v1"; import "/feinwerk-auto/_astro/big.js";</script>')(d);
+    },
+  ],
   ["an inline module that imports a chunk missing from dist", BUDGET, beforeBodyEnd('<script type="module">import "/feinwerk-auto/_astro/missing.js";</script>')],
   [
     "an inline module that imports a real chunk by a root path outside /feinwerk-auto/, a 404 on Pages",
@@ -169,11 +177,6 @@ for (const [name, pattern, fault] of faults) {
 // Changes that are no fault: the same checks must still pass with them.
 const harmless: [name: string, pattern: string | null, change: Fault][] = [
   ["the page module lazy-loads a chunk by a path worked out at run time", BUDGET, (d) => edit(d, pageModule(d), /$/, ';const n="x";if(location.hash==="#x")import(`./${n}.js`);')],
-  [
-    "an inline module with an old import left in a comment",
-    BUDGET,
-    beforeBodyEnd('<script type="module">\n// was: import "/feinwerk-auto/_astro/old.js";\n/* and before that: import "/feinwerk-auto/_astro/older.js" */\ndocument.documentElement.dataset.ready = "1";\n</script>'),
-  ],
 ];
 
 for (const [name, pattern, change] of harmless) {
