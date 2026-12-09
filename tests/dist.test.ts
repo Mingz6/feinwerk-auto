@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { gzipSync } from "node:zlib";
-import { attrValues, unescape as decode } from "../scripts/html-read.mjs";
+import { attrValues, imageSetUrls, unescape as decode } from "../scripts/html-read.mjs";
 import { FOOTER, jsonLdFaults, postalCodesIn, SAMPLE_STREET, shownAddresses, streetOf } from "./address-scan.ts";
 import { en } from "../src/i18n/en.ts";
 import { fr } from "../src/i18n/fr.ts";
@@ -34,10 +34,14 @@ const strips: Record<string, string> = {
 
 const walk = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? walk(join(dir, f)) : [join(dir, f)]));
-const srcsetUrls = (html: string) => attrValues(html, "srcset").flatMap((v: string) => v.split(",").map((c) => c.trim().split(/\s+/)[0]));
-const cssUrls = (code: string) => [...code.matchAll(/url\(\s*["']?([^"')]*)/g)].map((m) => m[1]);
-// A North American number in any common format, with plain or no-break spaces and hyphens.
-const PHONE = /(?<!\d)(?:\+?1[\s.\-\u2011]?)?\(?\d{3}\)?[\s.\-\u2011]\d{3}[\s.\-\u2011]\d{4}(?!\d)/g;
+const srcsetUrls = (html: string) => attrValues(html, "srcset", "imagesrcset").flatMap((v: string) => v.split(",").map((c) => c.trim().split(/\s+/)[0]));
+// url() and the bare strings of an image-set(), which a browser loads as it loads a url().
+const cssUrls = (code: string) => [...[...code.matchAll(/url\(\s*["']?([^"')]*)/g)].map((m) => m[1]), ...imageSetUrls(code)];
+const cssImports = (code: string) => [...code.matchAll(/@import\s*["']([^"']*)/g)].map((m) => m[1]);
+// A North American number in any common format, with plain or no-break spaces and any dash, or written as one run of
+// digits ("6048721234", "+16048721234", wa.me/16048721234). A run of digits counts only in the shape of a real number
+// (area code and exchange start 2-9) and only on its own, so a hash or a size in a file name is no number.
+const PHONE = /(?<!\d)(?:\+?1[\s.\-\u2010-\u2015\u2212]?)?\(?\d{3}\)?[\s.\-\u2010-\u2015\u2212]\d{3}[\s.\-\u2010-\u2015\u2212]\d{4}(?!\d)|(?<![\w+])\+?1?[2-9]\d{2}[2-9]\d{6}(?!\w)/g;
 
 assert.ok(existsSync(DIST), "dist/ is missing: run `npm run build` first");
 const pages = walk(DIST).filter((f) => f.endsWith(".html"));
@@ -86,13 +90,20 @@ for (const file of pages) {
 
   test(`${name}: every root-relative URL is under ${BASE}`, () => {
     const attrs = [...html.matchAll(/\b(?:href|src|action|formaction|poster|content)="([^"]*)"/g)].map((m) => m[1]);
-    const urls = [...attrs, ...srcsetUrls(html), ...cssUrls(html)].filter((u) => u.startsWith("/"));
+    // The stylesheets the page links count too: Astro leaves a url() to a public/ file without the base.
+    const sheets = [...html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*>/g)].flatMap((m) => attrValues(m[0], "href")).filter((h: string) => h.startsWith(BASE));
+    const sheetUrls = sheets.flatMap((h: string) => {
+      const css = readFileSync(join(DIST, h.slice(BASE.length)), "utf8");
+      return [...cssUrls(css), ...cssImports(css)];
+    });
+    const urls = [...attrs, ...srcsetUrls(html), ...cssUrls(html), ...sheetUrls].filter((u) => u.startsWith("/"));
     assert.deepEqual(urls.filter((u) => !u.startsWith(BASE)), []);
   });
 
   test(`${name}: sample phone and address only`, () => {
     for (const tel of html.matchAll(/href="(?:tel|sms):([^"]+)"/g)) assert.equal(tel[1], "+16045550148");
-    for (const n of decode(html).matchAll(PHONE)) assert.equal(n[0].replace(/\D/g, "").slice(-10), "6045550148", n[0]);
+    // Full-width digits read as digits on screen: NFKC folds them to ASCII.
+    for (const n of decode(html).normalize("NFKC").matchAll(PHONE)) assert.equal(n[0].replace(/\D/g, "").slice(-10), "6045550148", n[0]);
     assert.ok(html.includes("88 Sample Way"));
     // Only exact faults fail a page (tests/address-scan.ts): a street address with no postal code in free text is not caught.
     assert.deepEqual(
@@ -205,27 +216,35 @@ test("no maker logo: only the favicon, touch icon and share cards are image file
 // Read the way a browser reads it: attribute values decoded, each rel token, @import, and the imports of every module.
 // Attributes are found by their own names and url() anywhere in the page, as the link check reads them (scripts/html-read.mjs).
 test("no page or stylesheet loads an image, script, font or style from another site", () => {
-  const LOADS = new Set(["stylesheet", "preload", "modulepreload", "icon", "apple-touch-icon", "manifest"]);
-  const cssImports = (code: string) => [...code.matchAll(/@import\s*["']([^"']*)/g)].map((m) => m[1]);
+  // A prefetch, preconnect or prerender reaches the other site too, before anyone clicks.
+  const LOADS = new Set(["stylesheet", "preload", "modulepreload", "icon", "apple-touch-icon", "manifest", "prefetch", "preconnect", "dns-prefetch", "prerender"]);
   const css = (code: string) => [...cssUrls(code), ...cssImports(code)];
-  const imports = (code: string) => [...code.matchAll(/\b(?:import|export)\s*(?:[\w$*{}\s,]*?from\s*)?\(?\s*["'`]([^"'`]*)["'`]/g)].map((m) => m[1]);
+  // A script loads more than it imports: a tag-manager snippet sets a src, a pixel sets an Image's. So any URL to another
+  // host in a script's strings counts. An XML namespace such as http://www.w3.org/2000/svg is a name, never fetched.
+  const urlStrings = (code: string) =>
+    [...code.matchAll(/["'`]((?:https?:)?\/\/[a-z\d.-]+\.[a-z]{2,}[^"'`\s]*)/gi)].map((m) => m[1]).filter((u) => !/^http:\/\/www\.w3\.org\//.test(u));
+  const scriptLoads = (code: string) => [...[...code.matchAll(/\b(?:import|export)\s*(?:[\w$*{}\s,]*?from\s*)?\(?\s*["'`]([^"'`]*)["'`]/g)].map((m) => m[1]), ...urlStrings(code)];
   for (const file of walk(DIST).filter((f) => /\.(html|css|m?js)$/.test(f))) {
     const code = readFileSync(file, "utf8");
     let loads: string[];
     if (file.endsWith(".css")) loads = css(code);
-    else if (!file.endsWith(".html")) loads = imports(code);
+    else if (!file.endsWith(".html")) loads = scriptLoads(code);
     else {
       const rels = (tag: string) => (attr(tag, "rel") ?? "").toLowerCase().split(/\s+/);
       const links = [...code.matchAll(/<link\b[^>]*>/g)].filter((m) => rels(m[0]).some((r) => LOADS.has(r))).flatMap((m) => attrValues(m[0], "href"));
       const styles = [...code.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]);
       const scripts = [...code.matchAll(/<script\b(?![^>]*\bsrc=)(?![^>]*application\/(?:ld\+)?json)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+      const tags = (name: string, attribute: string) => [...code.matchAll(new RegExp(`<${name}(?=[\\s/>])[^>]*>`, "gi"))].flatMap((m) => attrValues(m[0], attribute));
       loads = [
         ...attrValues(code, "src", "poster"),
+        ...tags("object", "data"),
+        // A <base> on another site sends every relative and root-relative load there.
+        ...tags("base", "href"),
         ...srcsetUrls(code),
         // <style> blocks, scripts, style="" and an SVG fill, with url(&quot;...&quot;) decoded to url("...").
         ...cssUrls(decode(code)),
         ...styles.flatMap(cssImports),
-        ...scripts.flatMap(imports),
+        ...scripts.flatMap(scriptLoads),
         ...links,
       ];
     }
@@ -239,7 +258,8 @@ test("no 'authorized' or 'dealer' wording on any page, in any language", () => {
     const raw = readFileSync(file, "utf8");
     const html = raw.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, "");
     const visible = decode(html.replace(/<[^>]*>/g, " "));
-    const attrs = [...html.matchAll(/\s(?:content|alt|title|aria-label)="([^"]*)"/g)].map((m) => decode(m[1])).join(" ");
+    // Attribute text a person reads: a placeholder, a button's value, and the model name the Book flow shows (data-book-name).
+    const attrs = [...html.matchAll(/\s(?:content|alt|title|aria-label|aria-description|placeholder|value|data-book-name)="([^"]*)"/g)].map((m) => decode(m[1])).join(" ");
     // The page script puts the strings of its JSON blocks on screen (status chip, theme menu).
     const json = [...raw.matchAll(/<script\b[^>]*application\/json[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join(" ");
     // A numeric entity or a soft hyphen splits the word in the source, not on screen.
@@ -253,12 +273,22 @@ test("no 'authorized' or 'dealer' wording on any page, in any language", () => {
 });
 
 test("no page, stylesheet or script embeds an image as a data: URL", () => {
-  for (const file of walk(DIST).filter((f) => /\.(html|css|js)$/.test(f))) assert.doesNotMatch(readFileSync(file, "utf8"), /data:image\//i, relative(DIST, file));
+  // A browser sniffs an image from its bytes, so a base64 data: URL with no type, or another type, still shows one.
+  for (const file of walk(DIST).filter((f) => /\.(html|css|js)$/.test(f))) assert.doesNotMatch(readFileSync(file, "utf8"), /data:(?:image\/|[^,"'\s)]*;base64,)/i, relative(DIST, file));
 });
 
 test("no email address on any page but a reserved example domain: the demo has no mailbox", () => {
   for (const file of pages) {
-    const emails = [...decode(readFileSync(file, "utf8")).matchAll(/[\w.+-]+@([a-z][\w-]*(?:\.[\w-]+)+)/gi)]; // a letter first, so "shop@2x.png" is no address
+    const raw = readFileSync(file, "utf8");
+    // A mail app decodes a mailto: link, so owner%40gmail.com is an address too.
+    const mailtos = attrValues(raw, "href").filter((h: string) => /^mailto:/i.test(h)).map((h: string) => {
+      try {
+        return decodeURIComponent(h);
+      } catch {
+        return h;
+      }
+    });
+    const emails = [...`${decode(raw)} ${mailtos.join(" ")}`.matchAll(/[\w.+-]+@([a-z][\w-]*(?:\.[\w-]+)+)/gi)]; // a letter first, so "shop@2x.png" is no address
     assert.deepEqual(emails.filter((m) => !/(^|\.)(example(\.(com|org|net))?|test|invalid)$/i.test(m[1])).map((m) => m[0]), [], relative(DIST, file));
   }
 });
@@ -317,6 +347,11 @@ test(`every page ships under ${JS_BUDGET / 1024} KB of JavaScript, gzipped`, () 
   for (const [name, size] of sizes) assert.ok(size < JS_BUDGET, `${name}: ${size} bytes`);
 });
 
+/** A submit button's formaction or formmethod overrides its form's, so method="dialog" on the form alone keeps nothing on the page. */
+const noSubmitOverride = (html: string) => {
+  assert.doesNotMatch(html, /\sformaction=/i, "a formaction sends the form somewhere");
+  for (const m of html.matchAll(/\sformmethod="([^"]*)"/gi)) assert.equal(m[1].toLowerCase(), "dialog", "a formmethod other than dialog submits the form");
+};
 const consentWord: Record<string, string> = { "en-CA": "unsubscribe", "fr-CA": "désabonner", "zh-Hans": "退订", "zh-HK": "取消訂閱" };
 for (const file of pages) {
   const name = relative(DIST, file).replaceAll("\\", "/");
@@ -330,13 +365,15 @@ for (const file of pages) {
     if (isBook) assert.match(html, /<dialog\b[^>]*class="book-inline"[^>]*\bopen\b/);
     assert.match(html, /<form\b[^>]*method="dialog"[^>]*data-book-form/, "the form can't submit anywhere");
     assert.doesNotMatch(html.match(/<form\b[^>]*data-book-form[^>]*>/)![0], /\saction=/);
+    noSubmitOverride(html);
   });
 
   test(`${name}: reminders box unticked, with identity, contact and unsubscribe (CASL); privacy purpose and contact (PIPA s.10)`, () => {
-    const box = html.match(/<input\b[^>]*name="reminders"[^>]*>/)?.[0] ?? "";
-    assert.ok(box, "no reminders box");
-    assert.doesNotMatch(box, /\schecked\b/);
-    assert.doesNotMatch(box, /\srequired\b/);
+    // Every box by that name, and the attributes in any case, as a browser reads them.
+    const boxes = [...html.matchAll(/<input\b[^>]*name="reminders"[^>]*>/gi)].map((m) => m[0]);
+    assert.equal(boxes.length, 1, "one reminders box");
+    assert.doesNotMatch(boxes[0], /\schecked\b/i);
+    assert.doesNotMatch(boxes[0], /\srequired\b/i);
     const label = decode(html.match(/<label class="book-consent">([\s\S]*?)<\/label>/)?.[1].replace(/<[^>]*>/g, "") ?? "");
     for (const part of ["Feinwerk Auto", "88 Sample Way", "604-555-0148", consentWord[lang]]) assert.ok(label.includes(part), `${part} in "${label}"`);
     const privacy = decode(html.match(/<p\b[^>]*data-privacy[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? "");
@@ -411,6 +448,7 @@ for (const x of ["", "fr/", "zh-hans/", "zh-hk/"]) {
     const form = read(`${x}contact/index.html`).match(/<form\b[^>]*data-contact-form[^>]*>/)![0];
     assert.match(form, /method="dialog"/);
     assert.doesNotMatch(form, /\saction=/);
+    noSubmitOverride(read(`${x}contact/index.html`));
   });
 
   test(`${x}blog/: three posts, each linked`, () => {

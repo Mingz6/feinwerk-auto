@@ -15,3 +15,7 @@ export const unescape = (s) =>
  * Each match starts at one of these names, so a stray `x="` in text or a script can't open a match and swallow the next link.
  */
 export const attrValues = (html, ...names) => [...html.matchAll(new RegExp(`\\s(?:${names.join("|")})="([^"]*)"`, "gi"))].map((m) => unescape(m[1]));
+
+/** The bare strings in a CSS image-set(), which a browser loads as it loads a url(): image-set("a.png" 1x, "b.png" 2x). */
+export const imageSetUrls = (css) =>
+  [...css.matchAll(/image-set\(((?:[^()]|\([^()]*\))*)\)/gi)].flatMap((m) => [...m[1].matchAll(/(?:^|,)\s*(["'])([^"']+)\1/g)].map((s) => s[2]));
