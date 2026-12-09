@@ -104,7 +104,7 @@ for (const file of pages) {
     assert.deepEqual(jsonLdFaults(html), [], "JSON-LD with a street other than the sample one, or a postal code");
     const shown = shownAddresses(html);
     assert.ok(shown.some((s) => s.where === FOOTER), `${FOOTER} is missing`);
-    assert.deepEqual(shown.filter((s) => streetOf(s.address) !== SAMPLE_STREET), [], "an address the site renders that is not the sample one");
+    assert.deepEqual(shown.filter((s) => streetOf(s.address) !== SAMPLE_STREET), [], "an address the site renders that is not the sample one (an empty one: the place is on the page but tests/address-scan.ts SHOWN_AT no longer reads its markup)");
   });
 }
 

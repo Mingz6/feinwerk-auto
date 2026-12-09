@@ -1,4 +1,4 @@
-// Faults planted into a copy of dist, found by Mini run R248 and the reviews of its merge (2026-12-07).
+// Faults planted into a copy of dist, found by Mini run R248, the reviews of its merge (2026-12-07) and the week review of 2026-12-09.
 // Most got past dist.test.ts or the link check until those were tightened. The two Pages-root links and the missing
 // poster were already caught on main and stay as guards. Each case copies dist, plants one fault in the copy and expects
 // the check that guards it to fail; the "let through" cases at the end are changes that are no fault, which the same
@@ -89,6 +89,16 @@ const faults: [name: string, pattern: string | null, fault: Fault][] = [
   ["the footer's Address row set to a real street", ADDRESS, (d) => edit(d, "index.html", /(<dt>Address<\/dt><dd>)88 Sample Way/, "$113450 104 Ave")],
   ["the Visit block's address set to a real street", ADDRESS, (d) => edit(d, "index.html", /(<h3>Address<\/h3><p>)88 Sample Way/, "$12329 West Mall")],
   ["the About page's address set to a real street", ABOUT_ADDRESS, (d) => edit(d, "about/index.html", /(<h2 id="find-title">[^<]*<\/h2><p>)88 Sample Way/, "$18888 No 3 Rd")],
+  [
+    "the Visit block's address set to a real street in a Maps link",
+    ADDRESS,
+    (d) => edit(d, "index.html", /(<h3>Address<\/h3><p>)88 Sample Way, Vancouver, BC/, '$1<a href="https://maps.example/">2329 West Mall, Vancouver, BC</a>'),
+  ],
+  [
+    "the About page's address set to a real street inside a <div>",
+    ABOUT_ADDRESS,
+    (d) => edit(d, "about/index.html", /(<h2 id="find-title">[^<]*<\/h2>)<p>88 Sample Way[^<]*<\/p>/, "$1<div><p>8888 No 3 Rd, Richmond, BC</p></div>"),
+  ],
   [
     "an inline module that imports a 24 KB chunk",
     BUDGET,
@@ -184,6 +194,12 @@ const harmless: [name: string, pattern: string | null, change: Fault][] = [
   ["the page module lazy-loads a chunk by a path worked out at run time", BUDGET, (d) => edit(d, pageModule(d), /$/, ';const n="x";if(location.hash==="#x")import(`./${n}.js`);')],
   // At the site's root a relative src finds the same file a browser does.
   ["index.html loads its module by a relative src", BUDGET, (d) => edit(d, "index.html", /(<script\b[^>]*\bsrc=")\/feinwerk-auto\/(_astro\/)/, "$1$2")],
+  [
+    "the Visit block's sample address as a Maps link",
+    ADDRESS,
+    (d) => edit(d, "index.html", /(<h3>Address<\/h3><p>)(88 Sample Way, Vancouver, BC)/, '$1<a href="https://maps.example/">$2</a>'),
+  ],
+  ["a review quote with its own <footer>", ADDRESS, intoMain("index.html", "<blockquote><p>Quick and honest.</p><footer>Sam K.</footer></blockquote>")],
 ];
 
 for (const [name, pattern, change] of harmless) {

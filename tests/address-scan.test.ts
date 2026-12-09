@@ -203,6 +203,8 @@ test("a 1 MB page of unclosed tags, quotes, comments or scripts is read in under
     attributes: fill('<p title="V6K 2E9" '),
     dt: fill("<dt"),
     "address rows": fill("<dt>Address</dt><dd>88 Sample Way"),
+    "address links": fill('<dt>Address</dt><dd><a href="x">88 <b>Sample</b> Way'),
+    "phrasing tags": `<dt>Address</dt><dd>${fill("<a <b")}`,
     headings: fill('<h2 id="find-title"'),
     "JSON-LD": fill('<script type="application/ld+json">{"streetAddress":"'),
   };
@@ -259,6 +261,13 @@ const SHOWN_PASS = [
   "<dl><div><dt>Address</dt><dd>88 Sample Way, Burnaby, BC</dd></div></dl>",
   '<div class="visit-info"><h3>Address</h3><p>88 Sample Way, Vancouver, BC</p><h3>Hours</h3></div>',
   '<h2 id="find-title">Finding the unit</h2><p>88 Sample Way, Vancouver, BC</p>',
+  // An address may be a Maps link or carry phrasing tags: it is read as a visitor reads it.
+  '<section data-section="visit"><h3>Address</h3><p><a href="https://maps.example/">88 Sample Way, Vancouver, BC</a></p></section>',
+  "<dl><div><dt>Adresse</dt><dd><span>88</span> Sample Way, Vancouver (C.-B.)</dd></div></dl>",
+  '<h2 id="find-title">找到車房</h2><p><a href="https://maps.example/"><strong>88 Sample Way</strong>, Vancouver, BC</a></p>',
+  '<section data-section="visit"><h3>Address</h3><p>88 Sample Way<br>Vancouver, BC</p></section>',
+  // A review quote's own <footer> is no address row.
+  '<blockquote><p>Quick and honest.</p><footer>Sam K.</footer></blockquote><dl class="footer-contact"><div><dt>Address</dt><dd>88 Sample Way, Vancouver, BC</dd></div></dl>',
   // Other rows of the footer are not addresses.
   '<dl><div><dt>Phone</dt><dd><a class="phone" href="tel:+16045550148">604-555-0148</a></dd></div></dl>',
 ];
@@ -270,6 +279,16 @@ const SHOWN_FAIL = [
   "<dl><div><dt>Address</dt><dd>2150&nbsp;W&nbsp;Broadway</dd></div></dl>",
   '<div class="visit-info"><h3>Address</h3><p>2329 West Mall, Vancouver, BC</p></div>',
   '<h2 id="find-title">Trouver l’atelier</h2><p>8888 No 3 Rd, Richmond, BC</p>',
+  // A real street in a Maps link or a span: the pattern read only bare text, so these were read as nothing and passed.
+  '<section data-section="visit"><h3>Address</h3><p><a href="https://maps.example/">2329 West Mall, Vancouver, BC</a></p></section>',
+  '<h3>Address</h3><p><span>2329 West Mall</span>, Vancouver, BC</p>',
+  '<dl><div><dt>Address</dt><dd><a href="https://maps.example/">13450 104 Ave</a>, Surrey, BC</dd></div></dl>',
+  '<h2 id="find-title">Finding the unit</h2><p><a href="https://maps.example/">8888 No 3 Rd, Richmond, BC</a></p>',
+  // A place on the page whose markup the pattern no longer knows: an address it can't read must not pass.
+  '<section data-section="visit"><h3>Address</h3><div><p>2329 West Mall, Vancouver, BC</p></div></section>',
+  '<section aria-labelledby="find-title"><h2 id="find-title">Finding the unit</h2><div><p>8888 No 3 Rd</p></div></section>',
+  '<footer class="footer"><dl class="footer-contact"><div><dt>Address</dt><dd><address>13450 104 Ave, Surrey, BC</address></dd></div></dl></footer>',
+  '<h2 id="find-title">Finding the unit</h2><p>8888 No 3 Rd<br>Richmond, BC</p>',
 ];
 
 test("each place the site renders its address holds the sample street", () => {

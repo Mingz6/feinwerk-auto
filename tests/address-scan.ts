@@ -5,7 +5,8 @@
 // - any Canadian postal code a visitor or a crawler reads (text, the attributes in SHOWN, JSON blocks, comments), in any
 //   case and with a space, a dash or nothing between its halves: the sample address has none, so any postal code is a real one;
 // - a JSON-LD streetAddress (or plain-text address) other than the sample street, or a JSON-LD postalCode;
-// - a street other than the sample one in a place the site renders its address (the footer, the Visit block, the About card).
+// - a street other than the sample one in a place the site renders its address (the footer, the Visit block, the About card),
+//   or such a place on the page whose address it can't read.
 // What it does NOT catch: a street address with no postal code in free text ("Visit us at 2150 W Broadway"). Guessing at
 // street shapes failed one line in ten of ordinary copy and still missed one real address in four (second review), so it went.
 import { unescape as decode } from "../scripts/html-read.mjs";
@@ -189,17 +190,36 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const LABEL = [...new Set([en, fr, zhHans, zhHk].flatMap((t) => [t["footer.address"], t["visit.address"]]))].map(escape).join("|");
 // An opening tag with any attributes. [^<>] keeps each try inside one tag, so a page of unclosed tags is still read in one pass.
 const open = (tag: string) => String.raw`<${tag}(?:\s[^<>]*)?>`;
+// What an address element holds, as a visitor reads it: text, phrasing tags and line breaks, so a Maps link or a <span>
+// around the street is read through, and a <br> reads as the comma it stands for. Any other tag ends it. A tag never
+// holds "<", so each try still moves forward through the page.
+const PHRASING_TAG = String.raw`</?(?:${[...PHRASING, "br"].join("|")})(?:[\s/][^<>]*)?>`;
+const CONTENT = String.raw`((?:[^<]|${PHRASING_TAG})*)`;
+const textOf = (content: string) => collapse(decode(content.replace(/<br\b[^>]*>/gi, ", ").replace(/<[^>]*>/g, "")));
 export const FOOTER = "the footer's Address row";
 /**
  * The places the site renders its address, each from site.json's street, city and region (src/components/Footer.astro,
  * Visit.astro, src/views/About.astro): the footer on every page, the Visit block on the home and contact pages,
  * and the About page's "Finding the unit" card. The site has no <address> element and no JSON-LD.
  */
-const SHOWN_AT: [where: string, re: RegExp][] = [
-  [FOOTER, new RegExp(String.raw`${open("dt")}(?:${LABEL})</dt>\s*${open("dd")}([^<]*)</dd>`, "g")],
-  ["the Visit block", new RegExp(String.raw`${open("h3")}(?:${LABEL})</h3>\s*${open("p")}([^<]*)</p>`, "g")],
-  ["the About page's Finding the unit card", new RegExp(String.raw`<h2\s[^<>]*\bid="find-title"[^<>]*>[^<]*</h2>\s*${open("p")}([^<]*)</p>`, "g")],
+const SHOWN_AT: [where: string, marker: RegExp, re: RegExp][] = [
+  // The footer's contact list, not <footer>: a review quote may carry its own <footer>.
+  [FOOTER, /\sclass="(?:[^"]*\s)?footer-contact[\s"]/g, new RegExp(String.raw`${open("dt")}(?:${LABEL})</dt>\s*${open("dd")}${CONTENT}</dd>`, "g")],
+  ["the Visit block", /\sdata-section="visit"/g, new RegExp(String.raw`${open("h3")}(?:${LABEL})</h3>\s*${open("p")}${CONTENT}</p>`, "g")],
+  [
+    "the About page's Finding the unit card",
+    /\sid="find-title"/g,
+    new RegExp(String.raw`<h2\s[^<>]*\bid="find-title"[^<>]*>[^<]*</h2>\s*${open("p")}${CONTENT}</p>`, "g"),
+  ],
 ];
-/** The address in each place the site renders one, decoded, as a visitor reads it. */
+/**
+ * The address in each place the site renders one, decoded, as a visitor reads it. A place whose marker is on the page
+ * (the footer's contact list, the Visit section, the About card's heading) but whose address the pattern can't read gives an empty
+ * address, which is no sample: markup the check no longer knows must fail, not pass a real address unread.
+ */
 export const shownAddresses = (html: string) =>
-  SHOWN_AT.flatMap(([where, re]) => [...html.matchAll(re)].map((m) => ({ where, address: collapse(decode(m[1])) })));
+  SHOWN_AT.flatMap(([where, marker, re]) => {
+    const read = [...html.matchAll(re)].map((m) => ({ where, address: textOf(m[1]) }));
+    const unread = (html.match(marker)?.length ?? 0) - read.length;
+    return [...read, ...Array.from({ length: Math.max(0, unread) }, () => ({ where, address: "" }))];
+  });
