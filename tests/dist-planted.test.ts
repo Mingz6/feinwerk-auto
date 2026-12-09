@@ -19,15 +19,20 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
 /** Copy dist, plant the fault, run the dist tests whose names match `pattern`, or the link check when it is null. */
 const runWith = (pattern: string | null, fault: Fault) => {
   const root = mkdtempSync(join(ROOT, "case-"));
-  cpSync("dist", join(root, "dist"), { recursive: true });
-  // dist.test.ts reads the sample reviews from src/data.
-  cpSync("src/data", join(root, "src", "data"), { recursive: true });
-  fault(join(root, "dist"));
-  const env = { ...process.env };
-  delete env.NODE_TEST_CONTEXT; // a run of its own, not a child of this one
-  const args = pattern === null ? [CHECK_LINKS] : ["--test", "--test-reporter=spec", `--test-name-pattern=${pattern}`, DIST_TEST];
-  const r = spawnSync(process.execPath, args, { cwd: root, encoding: "utf8", env });
-  return { failed: r.status !== 0, out: r.stdout + r.stderr };
+  // Each copy goes as soon as its case ends: a run stopped with Ctrl-C skips `after` and would leave every copy behind.
+  try {
+    cpSync("dist", join(root, "dist"), { recursive: true });
+    // dist.test.ts reads the sample reviews from src/data.
+    cpSync("src/data", join(root, "src", "data"), { recursive: true });
+    fault(join(root, "dist"));
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT; // a run of its own, not a child of this one
+    const args = pattern === null ? [CHECK_LINKS] : ["--test", "--test-reporter=spec", `--test-name-pattern=${pattern}`, DIST_TEST];
+    const r = spawnSync(process.execPath, args, { cwd: root, encoding: "utf8", env });
+    return { failed: r.status !== 0, out: r.stdout + r.stderr };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 };
 const edit = (dist: string, file: string, re: RegExp, replacement: string) => {
   const path = join(dist, file);

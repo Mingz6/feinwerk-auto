@@ -18,13 +18,18 @@ type Fault = (dist: string) => void;
 /** Copy dist, put the fault in the copy, run the dist tests whose names match `pattern` on it. */
 const runWith = (pattern: string, fault: Fault) => {
   const root = mkdtempSync(join(ROOT, "case-"));
-  cpSync("dist", join(root, "dist"), { recursive: true });
-  fault(join(root, "dist"));
-  const env = { ...process.env };
-  delete env.NODE_TEST_CONTEXT; // a run of its own, with its own report, not a child of this one
-  const args = ["--test", "--test-reporter=spec", `--test-name-pattern=${pattern}`, DIST_TEST];
-  const r = spawnSync(process.execPath, args, { cwd: root, encoding: "utf8", env });
-  return { failed: r.status !== 0, out: r.stdout + r.stderr };
+  // Each copy goes as soon as its case ends: a run stopped with Ctrl-C skips `after` and would leave every copy behind.
+  try {
+    cpSync("dist", join(root, "dist"), { recursive: true });
+    fault(join(root, "dist"));
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT; // a run of its own, with its own report, not a child of this one
+    const args = ["--test", "--test-reporter=spec", `--test-name-pattern=${pattern}`, DIST_TEST];
+    const r = spawnSync(process.execPath, args, { cwd: root, encoding: "utf8", env });
+    return { failed: r.status !== 0, out: r.stdout + r.stderr };
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 };
 /** Replace the first match of `re` in one file of the copy. */
 const edit = (dist: string, file: string, re: RegExp, replacement: string) => {
