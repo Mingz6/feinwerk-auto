@@ -91,9 +91,14 @@ for (const file of pages) {
   test(`${name}: every root-relative URL is under ${BASE}`, () => {
     const attrs = [...html.matchAll(/\b(?:href|src|action|formaction|poster|content)="([^"]*)"/g)].map((m) => m[1]);
     // The stylesheets the page links count too: Astro leaves a url() to a public/ file without the base.
-    const sheets = [...html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*>/g)].flatMap((m) => attrValues(m[0], "href")).filter((h: string) => h.startsWith(BASE));
-    const sheetUrls = sheets.flatMap((h: string) => {
-      const css = readFileSync(join(DIST, h.slice(BASE.length)), "utf8");
+    // A sheet missing from dist is the link check's to report.
+    const sheets = [...html.matchAll(/<link\b[^>]*\brel="stylesheet"[^>]*>/g)]
+      .flatMap((m) => attrValues(m[0], "href"))
+      .filter((h: string) => h.startsWith(BASE))
+      .map((h: string) => join(DIST, h.slice(BASE.length).split(/[?#]/)[0]))
+      .filter((f: string) => existsSync(f));
+    const sheetUrls = sheets.flatMap((f: string) => {
+      const css = readFileSync(f, "utf8");
       return [...cssUrls(css), ...cssImports(css)];
     });
     const urls = [...attrs, ...srcsetUrls(html), ...cssUrls(html), ...sheetUrls].filter((u) => u.startsWith("/"));
