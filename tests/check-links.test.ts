@@ -208,13 +208,15 @@ test("a refresh or og:url meta is read in any attribute order and in every form 
 
 // Faults the link check still lets through. Each fails here until the check reads it; the run stays green while they are todo.
 // Unquoted values, <img/src> and an empty src fail html-validate in CI instead (attr-quotes, parser-error, attribute-allowed-values).
-test("let through: an id that is only text, a script string or a textarea; a module import; a JSON-LD url; a sprite id", { todo: "not read by scripts/check-links.mjs yet" }, () => {
+test("let through: an id that is only text, a script string, a textarea or an attribute; a module import; a JSON-LD url; a twitter:image; a sprite id", { todo: "not read by scripts/check-links.mjs yet" }, () => {
   for (const [body, extra] of [
     ['<p>Write id="ghost" on it</p><a href="#ghost">g</a>', {}],
     ["<script>var t = '<p id=\"ghost\">';</script><a href=\"#ghost\">g</a>", {}],
     ['<textarea> id="ghost"</textarea><a href="#ghost">g</a>', {}],
+    ["<p title=' id=\"ghost\"'>t</p><a href=\"#ghost\">g</a>", {}],
     ['<script type="module">import "/feinwerk-auto/_astro/nope.js";</script>', {}],
     ['<script type="application/ld+json">{"url":"https://mingz6.github.io/feinwerk-auto/nope/"}</script>', {}],
+    ['<meta name="twitter:image" content="https://mingz6.github.io/feinwerk-auto/og/nope.png">', {}],
     ['<svg aria-hidden="true"><use href="/feinwerk-auto/a.svg#nope"></use></svg>', { "dist/a.svg": '<svg xmlns="http://www.w3.org/2000/svg"><symbol id="yes"></symbol></svg>' }],
   ] as [string, Record<string, string>][]) {
     assert.equal(site(body, extra).status, 1, body);
