@@ -155,6 +155,22 @@ test("a link after a stray x=\" in text or a script, and a url() set from a scri
   }
 });
 
+// A ">" inside a quoted attribute value does not end the tag: a browser still loads the <object>'s data after it.
+test("an <object> data after an attribute value holding > is still checked", () => {
+  for (const body of [
+    '<object title="a>b" data="/feinwerk-auto/missing.svg" type="image/svg+xml"></object>',
+    "<object title='a>b' data=\"/feinwerk-auto/missing.svg\" type=\"image/svg+xml\"></object>",
+    '<object aria-label="x > y" title = "1>0" data="/feinwerk-auto/missing.svg"></object>',
+  ]) {
+    const r = site(body, { "dist/a.svg": "<svg></svg>" });
+    assert.equal(r.status, 1, `${body}\n${r.out}`);
+    assert.match(r.out, /index\.html: \/feinwerk-auto\/missing\.svg does not resolve/, body);
+  }
+  assert.equal(site('<object title="a>b" data="/feinwerk-auto/a.svg"></object>', { "dist/a.svg": "<svg></svg>" }).status, 0);
+  // The tag still ends at its own ">": a data="" on the next element is that element's, not the <object>'s.
+  assert.equal(site('<object title="a>b" data="/feinwerk-auto/a.svg"></object><x-chart data="/feinwerk-auto/nope/"></x-chart>', { "dist/a.svg": "<svg></svg>" }).status, 0);
+});
+
 test("an empty or missing dist fails with the reason, not a pass or a stack trace", () => {
   for (const files of [{ "dist/.keep": "" }, { "dist/_astro/a.js": "" }, { "README.md": "" }] as Record<string, string>[]) {
     const r = check(files);
