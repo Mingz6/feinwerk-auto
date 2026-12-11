@@ -61,7 +61,9 @@ for (const page of pages) {
   const refs = attrValues(html, "xlink:href", "href", "src", "action", "formaction", "poster").filter(Boolean);
   for (const value of attrValues(html, "srcset")) refs.push(...value.split(",").map((c) => c.trim().split(/\s+/)[0]).filter(Boolean));
   // <object data> loads its file as src does. Read on <object> only: a custom element may have a data="" of its own.
-  for (const m of html.matchAll(/<object(?=[\s/>])[^>]*>/gi)) refs.push(...attrValues(m[0], "data").filter(Boolean));
+  // The tag ends at the first ">" outside a quoted value, as a browser reads it: title="a>b" does not end it.
+  // A quote opens a value only right after "="; the alternatives never overlap, so a tag with no end can't backtrack.
+  for (const m of html.matchAll(/<object(?=[\s/>])(?:=\s*(?:"[^"]*"|'[^']*')|=(?!\s*["'])|[^>=])*>/gi)) refs.push(...attrValues(m[0], "data").filter(Boolean));
   // CSS url() anywhere in the file (<style>, a script, style="", an SVG fill), decoded first so url(&quot;…&quot;) reads as url("…").
   for (const m of unescape(html).matchAll(/url\(\s*(["']?)([^"')]+)\1\s*\)/g)) refs.push(m[2]);
   for (const m of html.matchAll(/<meta property="og:url" content="([^"]+)"/g)) refs.push(unescape(m[1]));
