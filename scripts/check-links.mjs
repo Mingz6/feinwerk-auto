@@ -44,6 +44,13 @@ const onPages = (ref) => {
   if (url.hostname === HOST && !url.port) return { path: url.pathname + url.search + url.hash };
   return url.hostname.replace(/\.$/, "") === HOST ? { problem: `is not on the Pages site: write the host as ${HOST}, with no port and no trailing dot` } : null;
 };
+// A refresh's target as the HTML spec parses content: a time of digits and dots, then ";", "," or a space, then the URL,
+// after an optional "url =" and inside optional quotes. "0.5,x", "0; x" and "1; URL = 'x'" all redirect to x.
+const refreshUrl = (content) => {
+  const rest = content.match(/^\s*(?=[\d.])[\d.]*(?:(?=[;,\s])\s*[;,]?\s*([\s\S]*))?$/)?.[1] ?? "";
+  const url = rest.replace(/^url\s*=\s*/i, "");
+  return (/^["']/.test(url) ? url.slice(1).split(url[0])[0] : url).trim();
+};
 const resolve = (rel) => {
   if (rel.split("/").includes("..")) return null; // only an encoded slash (%2F..%2F) leaves one after URL parsing
   for (const c of [rel, join(rel, "index.html"), `${rel}.html`]) {
@@ -64,8 +71,13 @@ for (const page of pages) {
   for (const m of html.matchAll(/<object(?=[\s/>])[^>]*>/gi)) refs.push(...attrValues(m[0], "data").filter(Boolean));
   // CSS url() anywhere in the file (<style>, a script, style="", an SVG fill), decoded first so url(&quot;…&quot;) reads as url("…").
   for (const m of unescape(html).matchAll(/url\(\s*(["']?)([^"')]+)\1\s*\)/g)) refs.push(m[2]);
-  for (const m of html.matchAll(/<meta property="og:url" content="([^"]+)"/g)) refs.push(unescape(m[1]));
-  for (const m of html.matchAll(/<meta http-equiv="refresh" content="\d+\s*;\s*url=([^"]+)"/gi)) refs.push(unescape(m[1]));
+  // A <meta> read by its own attributes, in any order: the og:url, and where a refresh sends the browser.
+  for (const m of html.matchAll(/<meta\b[^>]*>/gi)) {
+    const [content = ""] = attrValues(m[0], "content");
+    if (attrValues(m[0], "property")[0] === "og:url" && content) refs.push(content);
+    const target = attrValues(m[0], "http-equiv")[0]?.toLowerCase() === "refresh" && refreshUrl(content);
+    if (target) refs.push(target);
+  }
   for (let ref of refs) {
     if (/^(mailto|tel|sms|data|javascript):/.test(ref)) continue;
     const site = onPages(ref);

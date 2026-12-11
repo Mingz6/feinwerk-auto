@@ -162,3 +162,61 @@ test("an empty or missing dist fails with the reason, not a pass or a stack trac
     assert.match(r.out, /^Link check: dist\/ (has no HTML pages|is missing)/, Object.keys(files)[0]);
   }
 });
+
+// A Markdown post keeps raw HTML as written: <img alt='' src='…'> and href = "…" reach dist unchanged, and a browser loads them.
+test("a link in single quotes or with spaces around the = is checked, and an id in single quotes is a target", () => {
+  for (const body of [
+    "<a href='/feinwerk-auto/nope/'>n</a>",
+    '<a href = "/feinwerk-auto/nope/">n</a>',
+    "<img alt='' src='/feinwerk-auto/nope.png'>",
+    "<img alt=\"\" src=\"/feinwerk-auto/a.png\" srcset = '/feinwerk-auto/nope.png 2x'>",
+  ]) {
+    const r = site(body, { "dist/a.png": "png" });
+    assert.equal(r.status, 1, body);
+    assert.match(r.out, /index\.html: \/feinwerk-auto\/nope(\/|\.png) does not resolve/, body);
+  }
+  for (const body of ["<a href='/feinwerk-auto/book/#x'>b</a>", "<p id='y'>y</p><a href='#y'>y</a>", '<p id = "y">y</p><a href="#y">y</a>']) {
+    assert.equal(site(body).status, 0, body);
+  }
+});
+
+// The HTML spec reads a refresh's content loosely: a fraction, a comma, no "url=", spaces, quotes. Attributes come in any order.
+test("a refresh or og:url meta is read in any attribute order and in every form a browser follows", () => {
+  for (const meta of [
+    '<meta content="0;url=/feinwerk-auto/nope/" http-equiv="refresh">',
+    '<meta http-equiv="Refresh" content="0.5;url=/feinwerk-auto/nope/">',
+    '<meta http-equiv="refresh" content="0, url=/feinwerk-auto/nope/">',
+    '<meta http-equiv="refresh" content="0; /feinwerk-auto/nope/">',
+    '<meta http-equiv="refresh" content="1; URL = /feinwerk-auto/nope/">',
+    '<meta http-equiv="refresh" content="0; url=&quot;/feinwerk-auto/nope/&quot;">',
+    '<meta content="https://mingz6.github.io/feinwerk-auto/nope/" property="og:url">',
+    '<meta property="og:url" data-x="1" content="https://mingz6.github.io/feinwerk-auto/nope/">',
+  ]) {
+    const r = site(meta);
+    assert.equal(r.status, 1, meta);
+    assert.match(r.out, /\/feinwerk-auto\/nope\/ does not resolve/, meta);
+  }
+  for (const meta of [
+    "<meta http-equiv=\"refresh\" content=\"0; url='/feinwerk-auto/book/'\">",
+    '<meta http-equiv="refresh" content="5">',
+    '<meta http-equiv="refresh" content="x; url=/feinwerk-auto/nope/">',
+    '<meta property="og:url" content="https://mingz6.github.io/feinwerk-auto/book/">',
+  ]) {
+    assert.equal(site(meta).status, 0, meta);
+  }
+});
+
+// Faults the link check still lets through. Each fails here until the check reads it; the run stays green while they are todo.
+// Unquoted values, <img/src> and an empty src fail html-validate in CI instead (attr-quotes, parser-error, attribute-allowed-values).
+test("let through: an id that is only text, a script string or a textarea; a module import; a JSON-LD url; a sprite id", { todo: "not read by scripts/check-links.mjs yet" }, () => {
+  for (const [body, extra] of [
+    ['<p>Write id="ghost" on it</p><a href="#ghost">g</a>', {}],
+    ["<script>var t = '<p id=\"ghost\">';</script><a href=\"#ghost\">g</a>", {}],
+    ['<textarea> id="ghost"</textarea><a href="#ghost">g</a>', {}],
+    ['<script type="module">import "/feinwerk-auto/_astro/nope.js";</script>', {}],
+    ['<script type="application/ld+json">{"url":"https://mingz6.github.io/feinwerk-auto/nope/"}</script>', {}],
+    ['<svg aria-hidden="true"><use href="/feinwerk-auto/a.svg#nope"></use></svg>', { "dist/a.svg": '<svg xmlns="http://www.w3.org/2000/svg"><symbol id="yes"></symbol></svg>' }],
+  ] as [string, Record<string, string>][]) {
+    assert.equal(site(body, extra).status, 1, body);
+  }
+});

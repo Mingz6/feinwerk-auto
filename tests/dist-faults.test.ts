@@ -61,6 +61,8 @@ const faults: [name: string, pattern: string, fault: Fault][] = [
   ["a dynamic import from another site in the page module", "from another site", intoAsset("js", 'import("https://cdn.example.com/x.js")')],
   ["a CSS background from another site set by an inline script", "from another site", intoHome('<script>document.body.style.backgroundImage = "url(https://cdn.example.com/a.png)";</script>')],
   ["an image from another site after a stray x=\" in the text", "from another site", intoHome('<p>17" rims x="</p><img src="https://cdn.example.com/a.png" alt="">')],
+  ["an image from another site in single quotes, as a Markdown post keeps raw HTML", "from another site", intoHome("<img alt='' src='https://cdn.example.com/a.png'>")],
+  ["an image from another site with spaces around the =", "from another site", intoHome('<img alt="" src = "https://cdn.example.com/a.png">')],
   ["a style attribute background from another site, its quotes written as &#34;", "from another site", intoHome('<div style="background:url(&#34;https://cdn.example.com/a.png&#34;)"></div>')],
   ["an image from another site with its scheme written as an entity", "from another site", intoHome('<img src="&#104;ttps://cdn.example.com/a.png" alt="">')],
   ["an @import from another site with no space after the keyword", "from another site", intoHead('<style>@import"https://fonts.example.com/css";</style>')],

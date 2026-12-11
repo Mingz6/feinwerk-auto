@@ -11,7 +11,9 @@ export const unescape = (s) =>
   });
 
 /**
- * The decoded values of the named attributes, wherever they are in the file, in any case of the name.
+ * The decoded values of the named attributes, wherever they are in the file, in any case of the name, in double or
+ * single quotes, with or without spaces around the =. Markdown keeps raw HTML as written, so a post can carry src='…'.
  * Each match starts at one of these names, so a stray `x="` in text or a script can't open a match and swallow the next link.
  */
-export const attrValues = (html, ...names) => [...html.matchAll(new RegExp(`\\s(?:${names.join("|")})="([^"]*)"`, "gi"))].map((m) => unescape(m[1]));
+export const attrValues = (html, ...names) =>
+  [...html.matchAll(new RegExp(`\\s(?:${names.join("|")})\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "gi"))].map((m) => unescape(m[1] ?? m[2]));
