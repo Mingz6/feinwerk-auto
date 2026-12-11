@@ -1,4 +1,5 @@
 import type { Locale } from "../lib/lang";
+import { bindSeparators } from "../lib/separators";
 import { site } from "../lib/site";
 import { en, type Dict, type Key } from "./en";
 import { fr } from "./fr";
@@ -12,11 +13,7 @@ type Vars = Record<string, string | number>;
 export const fill = (s: string, vars: Vars = {}): string =>
   s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? `{${k}}`));
 
-/** A no-break space before "·" and "–", so a phone wraps after the separator and never starts a line with it. */
-const bindSeparators = (s: string): string => s.replace(/[^\S\u00a0]+([·–])/g, "\u00a0$1");
-
-/** "8 h – 18 h", "$500 – $800": a range whose dash stays on the first line. */
-export const range = (from: string, to: string): string => `${from}\u00a0– ${to}`;
+export { range } from "../lib/separators";
 
 export const useI18n = (locale: Locale) => {
   const dict = dictionaries[locale];

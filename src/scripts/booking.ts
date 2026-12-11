@@ -6,6 +6,7 @@ import { parseBookQuery, type BookParams, type Make, type Service } from "../lib
 import { createProvider, type BookingRequest } from "../lib/booking";
 import { formatTime } from "../lib/hours";
 import { buildIcs } from "../lib/ics";
+import { dotted } from "../lib/separators";
 import { bookableDays, zonedToUtc } from "../lib/slots";
 
 const HOUR = 3_600_000;
@@ -89,9 +90,9 @@ export const booking = (strings: ClientStrings) => {
     const out = (k: string, v: string) => (done.querySelector(`[data-out=${k}]`)!.textContent = v);
     const service = checkedLabel("service");
     out("reference", reference);
-    out("car", [checkedLabel("make"), req.model].filter(Boolean).join(" · "));
+    out("car", dotted(checkedLabel("make"), req.model));
     out("service", service);
-    out("when", `${dayLabel(req.date, "long")} · ${formatTime(req.time, lang)}`);
+    out("when", dotted(dayLabel(req.date, "long"), formatTime(req.time, lang)));
     const start = zonedToUtc(req.date, req.time, timeZone);
     const file = buildIcs({
       uid: `${reference}-${req.date}@feinwerk-auto.demo`,

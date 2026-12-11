@@ -91,6 +91,8 @@ const shopStatus = () => {
     chips.forEach((c) => {
       c.dataset.state = s.open ? "open" : "closed";
       c.querySelector("[data-status-label]")!.textContent = label;
+      // An ordinary space on purpose: the detail is its own flex item, so the dot never leaves the label's row
+      // and the space collapses. A no-break one would be drawn and widen the chip by 4 px (16 home baselines).
       c.querySelector("[data-status-detail]")!.textContent = ` · ${detail}`;
     });
     const { weekday } = zonedNow(now, timeZone);

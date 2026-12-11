@@ -11,20 +11,22 @@ const ROUTES = [
   "blog/misfire-vacuum-leak/", "blog/mercedes-service-a-b/", "blog/bc-winter-tires/", "nope/",
 ];
 
+// The `when` patterns are matched once the no-break spaces are taken out, so the dot stands right after the date:
+// the space before it is a no-break one, which keeps it off the start of a phone's line. An ordinary one fails here.
 const CHINESE = [
   {
     prefix: "zh-hans/", name: "简体中文", dict: zhHans, lang: "zh-Hans", font: "PingFang SC", notFont: "PingFang HK",
     person: { name: "王小明", email: "xiaoming@example.com" },
     // "11月23日星期一 · 15:30": a Chinese date and the 24-hour clock, as in mainland usage.
     time: /^\d{1,2}:\d{2}$/,
-    when: /^\d{1,2}月\d{1,2}日星期[一二三四五六日]\s·\s\d{1,2}:\d{2}$/u,
+    when: /^\d{1,2}月\d{1,2}日星期[一二三四五六日]·\s\d{1,2}:\d{2}$/u,
   },
   {
     prefix: "zh-hk/", name: "廣東話", dict: zhHk, lang: "zh-HK", font: "PingFang HK", notFont: "PingFang SC",
     person: { name: "陳大文", email: "taiman@example.com" },
     // "11月23日星期一 · 下午3:30": Hong Kong's own Intl format, 上午/下午 on a 12-hour clock.
     time: /^[上下]午\d{1,2}:\d{2}$/u,
-    when: /^\d{1,2}月\d{1,2}日星期[一二三四五六日]\s·\s[上下]午\d{1,2}:\d{2}$/u,
+    when: /^\d{1,2}月\d{1,2}日星期[一二三四五六日]·\s[上下]午\d{1,2}:\d{2}$/u,
   },
 ] as const;
 

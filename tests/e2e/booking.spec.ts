@@ -123,6 +123,7 @@ for (const [prefix, d] of LOCALES) {
     await page.locator(".bottom-bar a.is-primary").click();
     const sheet = page.locator("dialog[data-book-sheet]");
     await sheet.getByLabel(d["make.vag"], { exact: true }).check();
+    await sheet.locator("input[name=model]").fill("Golf GTI");
     await sheet.getByRole("button", { name: d["book.next"] }).first().click();
     await sheet.getByLabel(d["book.svc.maintenance"], { exact: true }).check();
     await sheet.locator("[data-step='1'] [data-next]").click();
@@ -135,6 +136,14 @@ for (const [prefix, d] of LOCALES) {
     await sheet.getByRole("button", { name: d["book.submit"] }).click();
     await expect(sheet.locator("[data-book-sent]")).toHaveText(d["book.sent"]);
     await expect(sheet.locator("[data-out=service]")).toHaveText(d["book.svc.maintenance"]);
+    // The script joins these two lines in the browser, so t() never sees them and no dist test can read them.
+    // The dot keeps a no-break space before it, or a phone starts a line with it (docs/decisions.md):
+    // at 360 px the French "vendredi 11 décembre · 8 h" did.
+    for (const line of ["car", "when"]) {
+      const text = (await sheet.locator(`[data-out=${line}]`).textContent())!;
+      expect(text, line).toContain("\u00a0· ");
+      expect(text, line).not.toMatch(/[^\S\u00a0][·–]/);
+    }
     expect(requests).toEqual([]);
   });
 }
